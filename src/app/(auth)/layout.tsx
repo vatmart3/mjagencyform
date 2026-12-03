@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
+import { AuthVisual } from "@/components/auth/AuthVisual";
+import { IntroStagger } from "@/components/auth/IntroStagger";
+import { vitrineUrl } from "@/lib/env";
+
+/**
+ * Écran d'entrée : formulaire épuré à gauche, objet 3D à droite.
+ * Sur téléphone, l'objet devient un bandeau en haut et le formulaire
+ * passe dessous — c'est l'écran que la plupart des stagiaires verront.
+ */
+export default function AuthLayout({ children }: LayoutProps<"/">) {
+  return (
+    <div className="flex min-h-svh flex-col bg-white lg:grid lg:h-svh lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="order-2 flex flex-1 flex-col px-6 pt-8 pb-8 sm:px-10 lg:order-1 lg:overflow-y-auto lg:px-14 lg:pt-10 xl:px-20">
+        <header className="flex items-center justify-between">
+          <Link href="/connexion" className="rounded-lg" aria-label="Espace MJ FORM — accueil">
+            <Logo withName />
+          </Link>
+          <a
+            href={vitrineUrl}
+            className="rounded-full px-3 py-1.5 text-[0.8125rem] text-muted transition hover:bg-mist hover:text-ink"
+          >
+            Le site MJ FORM <span aria-hidden="true">↗</span>
+          </a>
+        </header>
+
+        <IntroStagger className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-10 lg:py-14">
+          {children}
+        </IntroStagger>
+
+        <footer className="text-[0.75rem] text-faint">
+          © {new Date().getFullYear()} MJ FORM · MJ LAB / MJAGENCY, Sète
+        </footer>
+      </section>
+
+      <aside className="order-1 h-[40svh] min-h-[300px] max-h-[420px] lg:order-2 lg:h-auto lg:max-h-none lg:min-h-0 lg:p-3">
+        <AuthVisual />
+      </aside>
+    </div>
+  );
+}

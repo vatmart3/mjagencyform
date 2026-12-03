@@ -1,0 +1,306 @@
+-- =====================================================================
+-- Tests de la RLS — joués par scripts/test-db.sh sur un Postgres jetable
+-- (shim Supabase + migrations + seed). Chaque vérification affiche
+-- « ok » ou fait échouer le script.
+-- =====================================================================
+\set ON_ERROR_STOP on
+\pset format unaligned
+\pset tuples_only on
+
+create schema tests;
+grant usage on schema tests to anon, authenticated, service_role;
+
+create function tests.ok(label text, cond boolean) returns text
+language plpgsql as $$
+begin
+  if cond is distinct from true then
+    raise exception 'ÉCHEC : %', label;
+  end if;
+  return 'ok — ' || label;
+end $$;
+
+-- Exécute une requête et renvoie vrai si elle est refusée PAR LES DROITS
+-- (RLS ou privilèges). Toute autre erreur — faute de frappe, contrainte —
+-- remonte et fait échouer le script : un test ne doit pas « passer »
+-- pour une mauvaise raison.
+create function tests.refused(sql text) returns boolean
+language plpgsql as $$
+begin
+  execute sql;
+  return false;
+exception when insufficient_privilege then
+  return true;
+end $$;
+
+create function tests.missing_column(sql text) returns boolean
+language plpgsql as $$
+begin
+  execute sql;
+  return false;
+exception when undefined_column then
+  return true;
+end $$;
+
+grant execute on all functions in schema tests to anon, authenticated, service_role;
+
+-- Se faire passer pour quelqu'un.
+create function tests.as_user(p_id uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_id, 'role', 'authenticated')::text, false);
+  perform set_config('request.jwt.claim.sub', p_id::text, false);
+end $$;
+grant execute on function tests.as_user(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Comptes : une admin, deux stagiaires (le second parrainé par le 1er)
+-- ---------------------------------------------------------------------
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 'admin@test.fr', '{"first_name":"Jérémy","last_name":"Admin"}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'lea@test.fr',
+     '{"first_name":"Léa","last_name":"Martin","company":"Boulangerie Léa","role":"admin"}');
+
+update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-0000000000a1';
+
+select tests.ok('le profil naît avec l''inscription',
+  exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000b1'
+          and first_name = 'Léa' and company = 'Boulangerie Léa'));
+select tests.ok('un « role » glissé dans les métadonnées est ignoré',
+  (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000b1') = 'stagiaire');
+select tests.ok('code de parrainage au format LEA-XXXX',
+  (select referral_code from public.profiles where id = '00000000-0000-0000-0000-0000000000b1') ~ '^LEA-[A-Z2-9]{4}$');
+
+insert into auth.users (id, email, raw_user_meta_data)
+select '00000000-0000-0000-0000-0000000000c1', 'tom@test.fr',
+  json_build_object('first_name', 'Tom', 'last_name', 'Durand',
+    'referral_code', lower(referral_code))::jsonb
+from public.profiles where id = '00000000-0000-0000-0000-0000000000b1';
+
+select tests.ok('le parrain est retrouvé (code insensible à la casse)',
+  (select referred_by from public.profiles where id = '00000000-0000-0000-0000-0000000000c1')
+  = '00000000-0000-0000-0000-0000000000b1');
+
+-- Une formation en brouillon, pour vérifier qu'elle reste invisible.
+insert into public.formations (slug, title, status) values ('brouillon-secret', 'Brouillon', 'brouillon');
+
+-- Contenu des leçons (comme le ferait l'admin).
+insert into public.lesson_contents (lesson_id, body)
+select id, 'Contenu de ' || title from public.lessons;
+
+-- Un quiz avec son corrigé.
+with q as (
+  insert into public.quiz_questions (module_id, prompt)
+  select m.id, 'Question test' from public.modules m
+  join public.formations f on f.id = m.formation_id
+  where f.slug = 'bases-ia-commerce' and m.position = 1
+  returning id
+), c as (
+  insert into public.quiz_choices (question_id, label) select id, 'Bonne réponse' from q returning id
+)
+insert into public.quiz_answer_keys (choice_id, is_correct) select id, true from c;
+
+-- Fichiers de stockage.
+insert into storage.objects (bucket_id, name)
+select 'formations', f.id || '/' || l.id || '/video.mp4'
+from public.formations f join public.modules m on m.formation_id = f.id
+join public.lessons l on l.module_id = m.id
+where f.slug = 'bases-ia-commerce';
+insert into storage.objects (bucket_id, name)
+select 'formations', id || '/couverture.webp' from public.formations where slug = 'bases-ia-commerce';
+insert into storage.objects (bucket_id, name) values
+  ('attestations', '00000000-0000-0000-0000-0000000000c1/attestation.pdf'),
+  ('formations', 'pas-un-uuid/fichier.pdf');
+
+-- =====================================================================
+-- ANONYME : rien du tout
+-- =====================================================================
+set role anon;
+select tests.ok('anon : formations refusées',   tests.refused('select * from public.formations'));
+select tests.ok('anon : profils refusés',       tests.refused('select * from public.profiles'));
+select tests.ok('anon : annuaire refusé',       tests.refused('select * from public.member_cards'));
+select tests.ok('anon : ateliers refusés',      tests.refused('select * from public.workshops'));
+select tests.ok('anon : is_admin() refusée',    tests.refused('select public.is_admin()'));
+select tests.ok('anon : aucun fichier visible', (select count(*) from storage.objects) = 0);
+reset role;
+
+-- =====================================================================
+-- STAGIAIRE SANS ACHAT (Léa)
+-- =====================================================================
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+
+select tests.ok('stagiaire : voit son profil', (select count(*) from public.profiles) = 1);
+select tests.ok('stagiaire : ne voit pas l''email des autres',
+  not exists (select 1 from public.profiles where email = 'tom@test.fr'));
+select tests.ok('stagiaire : voit l''annuaire réduit',
+  (select count(*) from public.member_cards) = 3);
+select tests.ok('stagiaire : l''annuaire n''a pas de colonne email',
+  tests.missing_column('select email from public.member_cards'));
+
+update public.profiles set first_name = 'Léa-Rose', role = 'admin', referral_code = 'TRICHE-0000'
+  where id = '00000000-0000-0000-0000-0000000000b1';
+select tests.ok('stagiaire : peut changer son prénom',
+  (select first_name from public.profiles) = 'Léa-Rose');
+select tests.ok('stagiaire : ne peut pas se donner le rôle admin',
+  (select role from public.profiles) = 'stagiaire');
+select tests.ok('stagiaire : ne peut pas changer son code',
+  (select referral_code from public.profiles) <> 'TRICHE-0000');
+update public.profiles set first_name = 'Pirate' where id = '00000000-0000-0000-0000-0000000000c1';
+reset role;
+select tests.ok('stagiaire : ne peut pas modifier le profil d''un autre',
+  (select first_name from public.profiles where id = '00000000-0000-0000-0000-0000000000c1') = 'Tom');
+set role authenticated;
+
+select tests.ok('catalogue : 3 formations publiées visibles, pas le brouillon',
+  (select count(*) from public.formations) = 3);
+select tests.ok('programme : modules et leçons visibles même verrouillés',
+  (select count(*) from public.lessons) = 19);
+select tests.ok('contenu : seules les 3 leçons d''essai sont lisibles',
+  (select count(*) from public.lesson_contents) = 3);
+select tests.ok('quiz : questions invisibles sans accès',
+  (select count(*) from public.quiz_questions) = 0);
+select tests.ok('quiz : corrigé invisible',
+  (select count(*) from public.quiz_answer_keys) = 0);
+select tests.ok('accès : has_formation_access faux sans achat',
+  not public.has_formation_access((select id from public.formations where slug = 'bases-ia-commerce')));
+
+select tests.ok('inscription : impossible de se débloquer soi-même',
+  tests.refused($$insert into public.enrollments (user_id, formation_id, source)
+    select '00000000-0000-0000-0000-0000000000b1', id, 'achat' from public.formations limit 1$$));
+select tests.ok('achat : impossible d''écrire un achat',
+  tests.refused($$insert into public.purchases (user_id, kind, formation_id, amount_cents, status)
+    select '00000000-0000-0000-0000-0000000000b1', 'formation', id, 0, 'payee' from public.formations limit 1$$));
+select tests.ok('quiz : impossible de s''écrire une tentative réussie',
+  tests.refused($$insert into public.quiz_attempts (user_id, module_id, score_percent, passed)
+    select '00000000-0000-0000-0000-0000000000b1', id, 100, true from public.modules limit 1$$));
+select tests.ok('progression : refusée sur une leçon verrouillée',
+  tests.refused($$insert into public.lesson_progress (user_id, lesson_id)
+    select '00000000-0000-0000-0000-0000000000b1', l.id from public.lessons l
+    where not l.is_preview limit 1$$));
+select tests.ok('progression : acceptée sur une leçon d''essai',
+  not tests.refused($$insert into public.lesson_progress (user_id, lesson_id)
+    select '00000000-0000-0000-0000-0000000000b1', l.id from public.lessons l
+    where l.is_preview limit 1$$));
+
+select tests.ok('stockage : seuls la couverture et la vidéo d''essai sont visibles',
+  (select count(*) from storage.objects where bucket_id = 'formations') = 2);
+select tests.ok('stockage : l''attestation de Tom est invisible',
+  (select count(*) from storage.objects where bucket_id = 'attestations') = 0);
+
+-- Comptoir
+select tests.ok('comptoir : une annonce est refusée à un stagiaire',
+  tests.refused($$insert into public.posts (author_id, category, title, body)
+    values ('00000000-0000-0000-0000-0000000000b1', 'annonces', 'Annonce', 'x')$$));
+select tests.ok('comptoir : publier au nom d''un autre est refusé',
+  tests.refused($$insert into public.posts (author_id, category, title, body)
+    values ('00000000-0000-0000-0000-0000000000c1', 'questions', 'Usurpé', 'x')$$));
+insert into public.posts (author_id, category, title, body, is_pinned)
+  values ('00000000-0000-0000-0000-0000000000b1', 'reussites', 'J''ai mis l''IA en place', 'Bravo moi', true);
+select tests.ok('comptoir : un stagiaire ne peut pas s''épingler',
+  (select is_pinned from public.posts where title = 'J''ai mis l''IA en place') = false);
+update public.posts set is_pinned = true where title = 'J''ai mis l''IA en place';
+select tests.ok('comptoir : ni à la publication, ni en modifiant',
+  (select is_pinned from public.posts where title = 'J''ai mis l''IA en place') = false);
+
+select tests.ok('ateliers : l''atelier pilote est visible', (select count(*) from public.workshops) = 1);
+select tests.ok('ateliers : réserver directement est refusé',
+  tests.refused($$insert into public.workshop_bookings (workshop_id, user_id, status)
+    select id, '00000000-0000-0000-0000-0000000000b1', 'confirmee' from public.workshops$$));
+
+-- Notes personnelles
+insert into public.lesson_notes (user_id, lesson_id, content)
+  select '00000000-0000-0000-0000-0000000000b1', id, 'Ma note secrète' from public.lessons where is_preview limit 1;
+
+select tests.ok('parrainage : 1 filleul inscrit, 0 acheteur',
+  (select signed_up = 1 and purchased = 0 from public.my_referral_stats()));
+reset role;
+
+-- =====================================================================
+-- L'ADMIN DÉBLOQUE UNE FORMATION À LÉA (paiement en espèces)
+-- =====================================================================
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000a1');
+
+select tests.ok('admin : voit tous les profils', (select count(*) from public.profiles) = 3);
+select tests.ok('admin : voit le brouillon', (select count(*) from public.formations) = 4);
+select tests.ok('admin : lit le corrigé', (select count(*) from public.quiz_answer_keys) = 1);
+select tests.ok('admin : NE lit PAS les notes personnelles', (select count(*) from public.lesson_notes) = 0);
+
+insert into public.enrollments (user_id, formation_id, source, granted_by, note)
+select '00000000-0000-0000-0000-0000000000b1', id, 'manuel', '00000000-0000-0000-0000-0000000000a1', 'Payé en espèces'
+from public.formations where slug = 'bases-ia-commerce';
+
+update public.posts set is_pinned = true where title = 'J''ai mis l''IA en place';
+select tests.ok('admin : peut épingler', (select is_pinned from public.posts where title = 'J''ai mis l''IA en place'));
+
+insert into public.posts (author_id, category, title, body)
+  values ('00000000-0000-0000-0000-0000000000a1', 'annonces', 'Nouvel atelier', 'Vendredi !');
+select tests.ok('admin : peut publier une annonce', exists (select 1 from public.posts where category = 'annonces'));
+
+update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-0000000000c1';
+select tests.ok('admin : peut changer un rôle',
+  (select role from public.profiles where id = '00000000-0000-0000-0000-0000000000c1') = 'admin');
+update public.profiles set role = 'stagiaire' where id = '00000000-0000-0000-0000-0000000000c1';
+reset role;
+
+-- =====================================================================
+-- LÉA, FORMATION DÉBLOQUÉE
+-- =====================================================================
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+
+select tests.ok('accès : has_formation_access vrai après déblocage',
+  public.has_formation_access((select id from public.formations where slug = 'bases-ia-commerce')));
+select tests.ok('contenu : 8 leçons de la formation + 2 essais des autres',
+  (select count(*) from public.lesson_contents) = 10);
+select tests.ok('quiz : questions et choix visibles, corrigé toujours caché',
+  (select count(*) from public.quiz_questions) = 1
+  and (select count(*) from public.quiz_choices) = 1
+  and (select count(*) from public.quiz_answer_keys) = 0);
+select tests.ok('stockage : toutes les vidéos de la formation sont lisibles',
+  (select count(*) from storage.objects where bucket_id = 'formations') = 9);
+select tests.ok('stockage : un dossier au nom invalide ne fait pas planter',
+  not exists (select 1 from storage.objects where name like 'pas-un-uuid/%'));
+select tests.ok('notes : Léa relit sa note', (select content from public.lesson_notes) = 'Ma note secrète');
+
+select tests.ok('questions : Léa peut poser une question sous une leçon débloquée',
+  not tests.refused($$insert into public.lesson_questions (lesson_id, author_id, body)
+    select l.id, '00000000-0000-0000-0000-0000000000b1', 'Comment faire ?' from public.lessons l
+    join public.modules m on m.id = l.module_id join public.formations f on f.id = m.formation_id
+    where f.slug = 'bases-ia-commerce' and not l.is_preview limit 1$$));
+select tests.ok('questions : seul un admin répond',
+  tests.refused($$insert into public.lesson_answers (question_id, author_id, body)
+    select id, '00000000-0000-0000-0000-0000000000b1', 'Moi je sais' from public.lesson_questions limit 1$$));
+reset role;
+
+-- =====================================================================
+-- TOM : ne voit pas ce que Léa a débloqué
+-- =====================================================================
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000c1');
+select tests.ok('isolation : Tom ne voit pas l''inscription de Léa', (select count(*) from public.enrollments) = 0);
+select tests.ok('isolation : Tom ne voit que les leçons d''essai', (select count(*) from public.lesson_contents) = 3);
+select tests.ok('isolation : Tom ne voit pas la question posée sous une leçon verrouillée',
+  (select count(*) from public.lesson_questions) = 0);
+select tests.ok('isolation : Tom ne lit pas la note de Léa', (select count(*) from public.lesson_notes) = 0);
+select tests.ok('isolation : Tom voit son attestation', (select count(*) from storage.objects where bucket_id = 'attestations') = 1);
+reset role;
+
+-- =====================================================================
+-- PLACES RESTANTES : la rareté doit être exacte
+-- =====================================================================
+insert into public.workshop_bookings (workshop_id, user_id, status, hold_expires_at)
+select w.id, u.id, s.status::public.booking_status, s.hold
+from public.workshops w,
+  (values ('00000000-0000-0000-0000-0000000000a1'::uuid, 'confirmee', null::timestamptz),
+          ('00000000-0000-0000-0000-0000000000b1'::uuid, 'en_attente', now() + interval '20 minutes'),
+          ('00000000-0000-0000-0000-0000000000c1'::uuid, 'en_attente', now() - interval '1 minute')
+  ) as s(uid, status, hold)
+join public.profiles u on u.id = s.uid;
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000c1');
+select tests.ok('places : 12 − 1 confirmée − 1 en attente valide = 10 (la réservation expirée ne compte pas)',
+  public.workshop_seats_left((select id from public.workshops limit 1)) = 10);
+reset role;
+
+select 'TOUS LES TESTS PASSENT';

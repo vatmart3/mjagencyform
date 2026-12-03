@@ -1,0 +1,11 @@
+{
+  "_lisez_moi": "Copiez ce fichier en supabase/seed.local.json (ignoré par git) et remplacez les valeurs. Sans ce fichier, `npm run seed` le crée avec un mot de passe aléatoire.",
+  "admins": [
+    {
+      "email": "admin-test@exemple.fr",
+      "password": "à-remplacer-par-un-vrai-mot-de-passe",
+      "first_name": "Admin",
+      "last_name": "Test"
+    }
+  ]
+}

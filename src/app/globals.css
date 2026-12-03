@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   Charte MJ FORM — dans l'esprit Apple
+   Blanc et gris très clair, texte noir doux, UN accent : #0071E3.
+   ===================================================================== */
+@theme {
+  --color-ink: #1d1d1f;
+  --color-ink-soft: #424245;
+  --color-muted: #6e6e73;
+  --color-faint: #86868b;
+  --color-mist: #f5f5f7;
+  --color-cloud: #fbfbfd;
+  --color-line: #e5e5ea;
+  --color-blue: #0071e3;
+  --color-blue-hover: #0077ed;
+  --color-blue-deep: #0058b0;
+  --color-blue-soft: #e8f2fd;
+  --color-success: #1d8a4e;
+  --color-danger: #d70015;
+  --color-danger-soft: #fff1f2;
+
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-poppins), var(--font-inter), -apple-system, "SF Pro Display", sans-serif;
+
+  --radius-field: 14px;
+  --radius-card: 24px;
+  --radius-panel: 32px;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -6px rgb(0 0 0 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.04), 0 24px 48px -12px rgb(0 0 0 / 0.16);
+  --shadow-blue: 0 8px 24px -8px rgb(0 113 227 / 0.55);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: #fff;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(0 113 227 / 0.18);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+}
+
+/* Masque de révélation des titres : le texte monte de sous une ligne
+   invisible. Le padding évite de rogner les jambages (g, p, j). */
+.reveal-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+.reveal-line > span {
+  display: inline-block;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
