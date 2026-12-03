@@ -1,0 +1,107 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Avatar, type AvatarMember } from "@/components/espace/Avatar";
+import { createPost, type ActionState } from "@/app/(espace)/communaute/actions";
+import { CATEGORIES, type Category } from "@/lib/community-shared";
+
+const PLACEHOLDER: Record<Category, string> = {
+  questions: "Votre question, avec un peu de contexte sur votre commerce.",
+  reussites: "Ce que vous avez réussi avec l’IA : un texte, un gain de temps, une vente.",
+  annonces: "L’annonce à faire passer aux membres.",
+};
+
+/** « Écrire quelque chose… » qui s'ouvre en formulaire de publication. */
+export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<Category>("questions");
+  const [state, action, pending] = useActionState<ActionState, FormData>(createPost, { status: "idle" });
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) titleRef.current?.focus();
+  }, [open]);
+
+  const cats: Category[] = isAdmin ? ["questions", "reussites", "annonces"] : ["questions", "reussites"];
+  const box = "rounded-[22px] bg-white shadow-[0_0_0_1px_#ececf0,0_8px_24px_-10px_rgb(0_0_0/0.08)]";
+
+  if (!open) {
+    return (
+      <div className={`${box} flex items-center gap-3.5 px-4 py-3.5`}>
+        <Avatar member={me} me badge={false} />
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="h-12 flex-1 rounded-[14px] text-left text-[17px] text-faint transition hover:text-muted"
+        >
+          Écrire quelque chose…
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className={`${box} grid animate-[pop_.35s_var(--ease-out-expo)] gap-3 p-[18px]`}>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="sr-only">Catégorie</legend>
+        {cats.map((c) => (
+          <label
+            key={c}
+            className={`inline-flex h-10 cursor-pointer items-center rounded-full px-4 text-[14px] font-medium transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue ${
+              category === c ? "bg-ink text-white" : "bg-white text-ink-soft shadow-[0_0_0_1px_#e5e5ea] hover:text-ink"
+            }`}
+          >
+            <input
+              type="radio"
+              name="category"
+              value={c}
+              checked={category === c}
+              onChange={() => setCategory(c)}
+              className="sr-only"
+            />
+            {CATEGORIES[c]}
+          </label>
+        ))}
+      </fieldset>
+      <input
+        ref={titleRef}
+        name="title"
+        required
+        maxLength={160}
+        placeholder="Titre"
+        aria-label="Titre"
+        className="h-12 rounded-[14px] bg-mist px-4 text-[16px] outline-none focus:bg-white focus:shadow-[0_0_0_2px_var(--color-blue)]"
+      />
+      <textarea
+        name="body"
+        required
+        maxLength={8000}
+        rows={5}
+        placeholder={PLACEHOLDER[category]}
+        aria-label="Message"
+        className="min-h-[120px] resize-y rounded-[14px] bg-mist px-4 py-3.5 text-[16px] leading-normal outline-none focus:bg-white focus:shadow-[0_0_0_2px_var(--color-blue)]"
+      />
+      {state.status === "error" && (
+        <p role="alert" className="text-[14px] text-danger">
+          {state.message}
+        </p>
+      )}
+      <div className="flex justify-end gap-2.5">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="h-11 rounded-full bg-mist px-[18px] text-[14px] font-semibold transition hover:bg-[#ebebef] active:scale-[0.97]"
+        >
+          Annuler
+        </button>
+        <button
+          type="submit"
+          disabled={pending}
+          className="h-11 rounded-full bg-blue px-5 text-[14px] font-semibold text-white shadow-[var(--shadow-blue)] transition hover:bg-blue-hover active:scale-[0.97] disabled:opacity-60"
+        >
+          {pending ? "Publication…" : "Publier"}
+        </button>
+      </div>
+    </form>
+  );
+}

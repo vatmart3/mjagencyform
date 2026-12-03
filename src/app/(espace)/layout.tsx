@@ -1,31 +1,38 @@
-import Link from "next/link";
-import { Logo } from "@/components/brand/Logo";
-import { SignOutButton } from "@/components/auth/SignOutButton";
+import { SpaceHeader } from "@/components/espace/SpaceHeader";
 import { requireProfile } from "@/lib/auth";
+import { siteUrl } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
 
 /**
- * Cadre provisoire de l'espace stagiaire (étape 1). La vraie navigation
- * — barre latérale fine et rétractable, dock en bas sur téléphone —
- * arrive à l'étape 2.
+ * Le cadre de l'espace membre : en-tête avec les cinq sections
+ * (Communauté, Salle de classe, Calendrier, Membres, À propos) et, sur
+ * téléphone, un dock en bas d'écran.
  */
 export default async function EspaceLayout({ children }: LayoutProps<"/">) {
   const profile = await requireProfile();
+  const supabase = await createClient();
+
+  // Présence (« en ligne ») : la fonction n'écrit qu'une fois par minute.
+  const [, { data: mastery }] = await Promise.all([
+    supabase.rpc("mark_seen"),
+    supabase.rpc("my_mastery").maybeSingle<{ points: number; rank: number }>(),
+  ]);
+
+  const me = {
+    id: profile.id,
+    first_name: profile.first_name || "Membre",
+    last_initial: profile.last_name ? `${profile.last_name.charAt(0)}.` : "",
+    role: profile.role,
+    level_rank: mastery?.rank ?? 1,
+    email: profile.email,
+    referralCode: profile.referral_code,
+    inviteUrl: `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`,
+  };
+
   return (
-    <div className="min-h-svh bg-cloud">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6 sm:px-10">
-        <Link href="/" aria-label="Accueil de l'espace">
-          <Logo withName />
-        </Link>
-        <div className="flex items-center gap-1">
-          {profile.role === "admin" && (
-            <Link href="/admin" className="rounded-full px-4 py-2 text-[0.8125rem] font-medium text-blue transition hover:bg-blue-soft">
-              Back-office
-            </Link>
-          )}
-          <SignOutButton />
-        </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-6 pb-16 sm:px-10">{children}</main>
+    <div className="min-h-svh bg-[#f7f7f9]">
+      <SpaceHeader me={me} />
+      <main className="mx-auto max-w-[1180px] px-[max(4vw,16px)] pt-7 pb-[110px] md:pb-16">{children}</main>
     </div>
   );
 }
