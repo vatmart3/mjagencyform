@@ -303,4 +303,68 @@ select tests.ok('places : 12 − 1 confirmée − 1 en attente valide = 10 (la r
   public.workshop_seats_left((select id from public.workshops limit 1)) = 10);
 reset role;
 
+-- =====================================================================
+-- ESPACE COMMUNAUTAIRE : membres, présence, niveaux, lives
+-- =====================================================================
+insert into public.live_sessions (title, starts_at, join_url, status) values
+  ('Live publié', now() + interval '3 days', 'https://visio.exemple.fr/abc', 'publiee'),
+  ('Live brouillon', now() + interval '5 days', 'https://visio.exemple.fr/def', 'brouillon');
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000c1');
+select tests.ok('membres : Tom voit les 3 cartes membres', (select count(*) from public.member_cards) = 3);
+select tests.ok('membres : la carte ne montre jamais l''email',
+  tests.missing_column('select email from public.member_cards'));
+select tests.ok('membres : ni l''entreprise',
+  tests.missing_column('select company from public.member_cards'));
+select tests.ok('membres : niveau 1 (Curieux) par défaut',
+  (select level_rank from public.member_cards where id = '00000000-0000-0000-0000-0000000000c1') = 1);
+select tests.ok('niveau : mes points se lisent', (select points from public.my_mastery()) = 0);
+select tests.ok('niveau : le calcul brut des points reste interne',
+  tests.refused($$select public.mastery_points('00000000-0000-0000-0000-0000000000b1')$$));
+select public.mark_seen();
+select tests.ok('présence : mark_seen met à jour sa propre présence',
+  (select last_seen_at is not null from public.member_cards where id = '00000000-0000-0000-0000-0000000000c1'));
+update public.profiles set headline = 'Garage · Sète', bio = 'Bonjour' where id = '00000000-0000-0000-0000-0000000000c1';
+update public.profiles set bio = 'piraté' where id = '00000000-0000-0000-0000-0000000000b1';
+select tests.ok('profil : Tom écrit sa présentation',
+  (select headline = 'Garage · Sète' from public.member_cards where id = '00000000-0000-0000-0000-0000000000c1'));
+select tests.ok('profil : Tom ne modifie pas la présentation de Léa',
+  (select bio is null from public.member_cards where id = '00000000-0000-0000-0000-0000000000b1'));
+select tests.ok('lives : Tom ne voit que le live publié', (select count(*) from public.live_sessions) = 1);
+insert into public.live_rsvps (live_id, user_id)
+  select id, '00000000-0000-0000-0000-0000000000c1' from public.live_sessions;
+select tests.ok('lives : Tom s''inscrit au live', (select count(*) from public.live_rsvps) = 1);
+select tests.ok('lives : Tom n''inscrit pas quelqu''un d''autre',
+  tests.refused($$insert into public.live_rsvps (live_id, user_id)
+    select id, '00000000-0000-0000-0000-0000000000b1' from public.live_sessions$$));
+select tests.ok('lives : un stagiaire ne crée pas de live',
+  tests.refused($$insert into public.live_sessions (title, starts_at, status) values ('x', now(), 'publiee')$$));
+reset role;
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+select tests.ok('lives : Léa ne voit pas l''inscription de Tom', (select count(*) from public.live_rsvps) = 0);
+reset role;
+
+set role anon;
+select tests.ok('anonyme : aucune carte membre', tests.refused('select * from public.member_cards'));
+select tests.ok('anonyme : aucun live', tests.refused('select * from public.live_sessions'));
+reset role;
+
+-- Un module validé par quiz = 1 point ; un atelier suivi = 3 points.
+insert into public.quiz_questions (module_id, prompt, position)
+  select m.id, 'Question ?', 1 from public.modules m
+  join public.formations f on f.id = m.formation_id where f.slug = 'bases-ia-commerce' and m.position = 1;
+insert into public.quiz_attempts (user_id, module_id, score_percent, passed)
+  select '00000000-0000-0000-0000-0000000000b1', m.id, 100, true from public.modules m
+  join public.formations f on f.id = m.formation_id where f.slug = 'bases-ia-commerce' and m.position = 1;
+update public.workshop_bookings set status = 'confirmee', attended = true
+  where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+select tests.ok('niveau : 1 module validé + 1 atelier suivi = 4 points', (select points from public.my_mastery()) = 4);
+select tests.ok('niveau : 4 points = Praticien (rang 2)', (select rank from public.my_mastery()) = 2);
+reset role;
+
 select 'TOUS LES TESTS PASSENT';
