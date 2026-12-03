@@ -86,8 +86,9 @@ $$;
 -- Ce que les membres voient les uns des autres
 -- ---------------------------------------------------------------------
 -- Toujours jamais : email, nom complet, entreprise, client Stripe.
-drop view public.member_cards;
-create view public.member_cards
+-- Les nouvelles colonnes s'ajoutent à la fin : la vue est remplacée sans
+-- être supprimée.
+create or replace view public.member_cards
 with (security_barrier = true)
 as
   select
