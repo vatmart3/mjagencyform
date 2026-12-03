@@ -1,0 +1,120 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import type { ActionState } from "@/lib/action-state";
+import { requireProfile } from "@/lib/auth";
+import { SLUG } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+
+/* Écritures de la salle de classe, toujours au nom du membre : la RLS
+   vérifie l'accès à la leçon (progression, notes, questions) et réserve
+   les réponses à l'équipe. */
+
+const ids = z.object({ slug: z.string().regex(SLUG), lessonId: z.uuid() });
+const path = (slug: string, lessonId: string) => `/classe/${slug}/${lessonId}`;
+const fail = (message: string): ActionState => ({ status: "error", message });
+const ok = (message?: string): ActionState => ({ status: "success", message, nonce: Date.now() });
+
+/** Coche (ou décoche) une leçon ; « Terminer et continuer » enchaîne sur la suivante. */
+export async function setLessonDone(slug: string, lessonId: string, done: boolean, nextId: string | null) {
+  const profile = await requireProfile();
+  const p = ids.safeParse({ slug, lessonId });
+  if (!p.success) return;
+  const next = nextId && z.uuid().safeParse(nextId).success ? nextId : null;
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_progress")
+    .upsert(
+      { user_id: profile.id, lesson_id: lessonId, completed_at: done ? new Date().toISOString() : null },
+      { onConflict: "user_id,lesson_id" },
+    );
+  if (error) console.error("progression", error.message);
+
+  revalidatePath("/classe", "layout");
+  if (!error && done && next) redirect(path(slug, next));
+}
+
+export async function saveNote(slug: string, lessonId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const profile = await requireProfile();
+  if (!ids.safeParse({ slug, lessonId }).success) return fail("Leçon introuvable.");
+  const content = String(fd.get("content") ?? "");
+  if (content.length > 20000) return fail("Vos notes dépassent 20 000 caractères.");
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_notes")
+    .upsert({ user_id: profile.id, lesson_id: lessonId, content }, { onConflict: "user_id,lesson_id" });
+  if (error) return fail("Vos notes n’ont pas pu être enregistrées. Réessayez.");
+  return ok("Notes enregistrées.");
+}
+
+const body = (max: number) =>
+  z.string().trim().min(1, "Écrivez votre message.").max(max, `${max} caractères maximum.`);
+
+export async function askQuestion(slug: string, lessonId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const profile = await requireProfile();
+  if (!ids.safeParse({ slug, lessonId }).success) return fail("Leçon introuvable.");
+  const parsed = body(4000).safeParse(fd.get("body") ?? "");
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_questions")
+    .insert({ lesson_id: lessonId, author_id: profile.id, body: parsed.data });
+  if (error) return fail("Votre question n’a pas pu être envoyée. Réessayez.");
+  revalidatePath(path(slug, lessonId));
+  return ok();
+}
+
+export async function answerQuestion(
+  slug: string,
+  lessonId: string,
+  questionId: string,
+  _: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const profile = await requireProfile();
+  if (profile.role !== "admin") return fail("Les réponses sont réservées à l’équipe MJ FORM.");
+  if (!ids.safeParse({ slug, lessonId }).success || !z.uuid().safeParse(questionId).success) {
+    return fail("Question introuvable.");
+  }
+  const parsed = body(8000).safeParse(fd.get("body") ?? "");
+  if (!parsed.success) return fail(parsed.error.issues[0].message);
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_answers")
+    .insert({ question_id: questionId, author_id: profile.id, body: parsed.data });
+  if (error) return fail("La réponse n’a pas pu être envoyée. Réessayez.");
+  await supabase.from("lesson_questions").update({ is_resolved: true }).eq("id", questionId);
+  revalidatePath(path(slug, lessonId));
+  return ok();
+}
+
+export async function setResolved(slug: string, lessonId: string, questionId: string, resolved: boolean) {
+  await requireProfile();
+  if (!ids.safeParse({ slug, lessonId }).success || !z.uuid().safeParse(questionId).success) return;
+  const supabase = await createClient();
+  await supabase.from("lesson_questions").update({ is_resolved: resolved }).eq("id", questionId);
+  revalidatePath(path(slug, lessonId));
+}
+
+export async function deleteQuestion(slug: string, lessonId: string, questionId: string) {
+  await requireProfile();
+  if (!ids.safeParse({ slug, lessonId }).success || !z.uuid().safeParse(questionId).success) return;
+  const supabase = await createClient();
+  await supabase.from("lesson_questions").delete().eq("id", questionId);
+  revalidatePath(path(slug, lessonId));
+}
+
+export async function deleteAnswer(slug: string, lessonId: string, answerId: string) {
+  const profile = await requireProfile();
+  if (profile.role !== "admin") return;
+  if (!ids.safeParse({ slug, lessonId }).success || !z.uuid().safeParse(answerId).success) return;
+  const supabase = await createClient();
+  await supabase.from("lesson_answers").delete().eq("id", answerId);
+  revalidatePath(path(slug, lessonId));
+}

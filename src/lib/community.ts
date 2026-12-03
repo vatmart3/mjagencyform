@@ -15,7 +15,7 @@ const MEMBER_COLUMNS = "id, first_name, last_initial, role, level_rank, avatar_p
 export const isOnline = (m: Member) =>
   Boolean(m.last_seen_at && Date.now() - new Date(m.last_seen_at).getTime() < 5 * 60_000);
 
-async function membersById(ids: string[]): Promise<Map<string, Member>> {
+export async function membersById(ids: string[]): Promise<Map<string, Member>> {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
   const supabase = await createClient();
