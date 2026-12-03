@@ -39,7 +39,7 @@ export default async function MembresPage({ searchParams }: PageProps<"/membres"
   const empty = !intro.headline && !intro.bio;
 
   return (
-    <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         <details open={empty} className={`${BOX} group mb-5 px-5 py-4`}>
           <summary className="flex cursor-pointer list-none items-center gap-3">

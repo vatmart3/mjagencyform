@@ -57,7 +57,7 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
         </p>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className={`${BOX} rise p-4 sm:p-5`} aria-label={title}>
           <div className="mb-3.5 flex items-center justify-between gap-3">
             <h2 className="text-[1.35rem] font-semibold">{title}</h2>

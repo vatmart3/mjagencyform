@@ -57,7 +57,7 @@ export default async function LessonPage(props: Params) {
         {f.title}
       </Link>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className={`${BOX} sticky top-[148px] hidden max-h-[calc(100dvh-170px)] overflow-y-auto p-5 lg:block`}>{toc}</aside>
 
         <div className="grid min-w-0 gap-5">

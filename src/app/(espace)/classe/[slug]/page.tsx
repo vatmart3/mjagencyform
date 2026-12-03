@@ -31,7 +31,7 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
         Salle de classe
       </Link>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <aside className={`${BOX} rise overflow-hidden lg:sticky lg:top-[148px]`}>
           <FormationCover index={f.position - 1} url={data.coverUrl} locked={!hasAccess} />
           <div className="grid gap-3 p-5">

@@ -58,7 +58,7 @@ export default async function AProposPage() {
   const onlinePrice = prices.length ? `À partir de ${euro(Math.min(...prices))}` : "Prix à venir";
 
   return (
-    <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
       <article className={`${BOX} rise overflow-hidden`}>
         <div className="relative grid gap-6 overflow-hidden bg-ink px-6 py-8 text-white sm:grid-cols-[1fr_auto] sm:items-end sm:px-8 sm:py-10">
           <span
