@@ -30,9 +30,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# Variables d'environnement : seul le modèle documenté est commité.
+# Variables d'environnement : seuls le modèle documenté et les valeurs
+# PUBLIQUES de production (.env.production) sont commités.
 .env*
 !.env.example
+!.env.production
 
 # Identifiants du compte admin de test (créés par npm run seed).
 /supabase/seed.local.json
