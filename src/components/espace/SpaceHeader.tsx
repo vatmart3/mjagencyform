@@ -31,7 +31,9 @@ export function SpaceHeader({ me }: { me: Me }) {
           <div className="flex h-[68px] items-center gap-3.5">
             <Link href="/" className="flex items-center gap-3 rounded-xl" aria-label="Communauté MJ FORM">
               <span className="grid size-10 flex-none place-items-center rounded-xl bg-ink font-display text-[15px] leading-none font-bold tracking-[-0.06em] text-white">
-                MJ<i className="ml-px inline-block size-[5px] rounded-full bg-[#2b8cff]" />
+                <span className="whitespace-nowrap">
+                  MJ<i className="ml-[1px] inline-block size-[4px] rounded-full bg-[#2b8cff] align-baseline" />
+                </span>
               </span>
               <span className="font-display text-[16px] font-semibold tracking-[-0.01em] whitespace-nowrap sm:text-[18px]">
                 MJ FORM
