@@ -32,7 +32,13 @@ export type LessonContext = {
 
 const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
-function inline(text: string, prefix: string): ReactNode[] {
+// Typographie française : les guillemets et la ponctuation haute ne
+// passent jamais seuls à la ligne (espace insécable à l'affichage).
+const frenchSpaces = (t: string) =>
+  t.replace(/« /g, "«\u00a0").replace(/ (»|:|;|\?|!)/g, "\u00a0$1");
+
+function inline(raw: string, prefix: string): ReactNode[] {
+  const text = frenchSpaces(raw);
   const out: ReactNode[] = [];
   let last = 0;
   let i = 0;

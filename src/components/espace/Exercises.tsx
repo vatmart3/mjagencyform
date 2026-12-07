@@ -28,14 +28,27 @@ function useAutosave<T>(formationId: string, key: string, initial: T, delay = 70
   const [state, setState] = useState<SaveState>("idle");
   const latest = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const run = useRef(0);
+  const busy = useRef(false);
+  const dirty = useRef(false);
 
+  // Un seul enregistrement à la fois : les changements faits pendant
+  // l'envoi sont regroupés dans l'envoi suivant (jamais de file d'attente).
   const flush = useCallback(async () => {
     timer.current = null;
-    const ticket = ++run.current;
+    if (busy.current) {
+      dirty.current = true;
+      return;
+    }
+    busy.current = true;
     setState("saving");
-    const res = await saveExercise(formationId, key, latest.current).catch(() => ({ ok: false }));
-    if (ticket === run.current) setState(res.ok ? "saved" : "error");
+    let ok = true;
+    do {
+      dirty.current = false;
+      const res = await saveExercise(formationId, key, latest.current).catch(() => ({ ok: false }));
+      ok = res.ok;
+    } while (dirty.current);
+    busy.current = false;
+    setState(ok ? "saved" : "error");
   }, [formationId, key]);
 
   const update = useCallback(
@@ -50,7 +63,8 @@ function useAutosave<T>(formationId: string, key: string, initial: T, delay = 70
     [delay, flush],
   );
 
-  // En quittant la page avant la fin du délai, on enregistre tout de suite.
+  // En quittant la page avant la fin du délai, on enregistre tout de suite ;
+  // si un envoi est encore en cours, le navigateur demande confirmation.
   useEffect(() => {
     const onHide = () => {
       if (timer.current) {
@@ -58,9 +72,16 @@ function useAutosave<T>(formationId: string, key: string, initial: T, delay = 70
         void flush();
       }
     };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!timer.current && !busy.current) return;
+      onHide();
+      e.preventDefault();
+    };
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       onHide();
     };
   }, [flush]);
@@ -173,7 +194,9 @@ type Ctx = { formationId: string; initial: unknown };
 const asRecord = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
 export function Checklist({ formationId, initial, id, title, items }: Ctx & { id: string; title: string; items: string[] }) {
-  const start = Array.isArray(asRecord(initial).checked) ? (asRecord(initial).checked as number[]) : [];
+  // Enregistré sous forme de liste ; on accepte aussi { checked: [...] }.
+  const saved = Array.isArray(initial) ? initial : asRecord(initial).checked;
+  const start = Array.isArray(saved) ? saved.filter((x): x is number => typeof x === "number") : [];
   const [checked, setChecked, state] = useAutosave<number[]>(formationId, `fini:${id}`, start, 0);
   const all = items.length > 0 && items.every((_, i) => checked.includes(i));
   return (
@@ -506,7 +529,8 @@ export function Calculator({ formationId, initial }: Ctx) {
 /* ---- 5.5 · Le plan sur 30 jours ---- */
 export function Plan30({ formationId, initial }: Ctx) {
   const raw = asRecord(initial);
-  const start = Array.isArray(raw.checked) ? (raw.checked as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const saved = Array.isArray(initial) ? initial : raw.checked;
+  const start = Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : [];
   const [checked, setChecked, state] = useAutosave<string[]>(formationId, "plan30", start, 0);
   const total = PLAN30.reduce((n, w) => n + w.items.length, 0);
 
