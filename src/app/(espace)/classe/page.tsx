@@ -75,7 +75,7 @@ function FormationCard({ item, index }: { item: FormationSummary; index: number 
       {cover && !item.coverUrl ? (
         <MiniCover cover={cover} locked={!hasAccess} />
       ) : (
-        <FormationCover index={f.position - 1} url={item.coverUrl} locked={!hasAccess} />
+        <FormationCover index={f.position - 1} url={item.coverUrl} slug={f.slug} locked={!hasAccess} priority={index < 3} />
       )}
       <div className="flex flex-1 flex-col gap-2 p-5">
         <div className="flex flex-wrap gap-1.5">

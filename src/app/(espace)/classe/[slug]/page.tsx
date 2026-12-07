@@ -152,7 +152,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <aside className={`${BOX} rise overflow-hidden lg:sticky lg:top-[148px]`}>
-          <FormationCover index={f.position - 1} url={data.coverUrl} locked={!hasAccess} />
+          <FormationCover index={f.position - 1} url={data.coverUrl} slug={f.slug} locked={!hasAccess} priority />
           <div className="grid gap-3 p-5">
             <h1 className="text-[22px] leading-[1.25] font-semibold">{f.title}</h1>
             {f.subtitle && <p className="text-[15px] text-muted">{f.subtitle}</p>}

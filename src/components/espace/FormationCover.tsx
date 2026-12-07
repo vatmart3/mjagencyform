@@ -1,4 +1,17 @@
+import Image from "next/image";
 import { Icon } from "@/components/espace/Icon";
+
+/**
+ * Affiches des formations (public/formations/<slug>.webp), au format
+ * 1746 × 901. Elles passent avant la composition générée, mais après une
+ * couverture déposée par l'équipe dans l'administration.
+ */
+const POSTERS: Record<string, string> = {
+  "bases-ia-commerce": "/formations/bases-ia-commerce.webp",
+  "maitriser-claude": "/formations/maitriser-claude.webp",
+  "creer-agents-ia": "/formations/creer-agents-ia.webp",
+};
+
 
 const PALETTES = [
   ["#e8f2fd", "#0071e3"],
@@ -13,15 +26,42 @@ const PALETTES = [
 export function FormationCover({
   index,
   url,
+  slug,
   locked = false,
+  priority = false,
   className = "",
 }: {
   index: number;
   url: string | null;
+  slug?: string;
   locked?: boolean;
+  priority?: boolean;
   className?: string;
 }) {
   const [bg, fg] = PALETTES[Math.abs(index) % PALETTES.length];
+  const poster = !url && slug ? POSTERS[slug] : undefined;
+  if (poster) {
+    // L'affiche porte déjà le titre : on ne la voile pas, un simple cadenas suffit.
+    return (
+      <div className={`relative aspect-[1746/901] overflow-hidden bg-[#f2f2f5] ${className}`}>
+        <Image
+          src={poster}
+          alt=""
+          width={1746}
+          height={901}
+          priority={priority}
+          sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+          className="size-full object-cover"
+        />
+        {locked && (
+          <span className="absolute right-2.5 bottom-2.5 grid size-7 place-items-center rounded-full bg-white/90 text-ink shadow-[0_4px_14px_-4px_rgb(0_0_0/0.3)] backdrop-blur">
+            <Icon name="lock" size={17} />
+            <span className="sr-only">Formation verrouillée</span>
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={`relative aspect-[16/9] overflow-hidden ${className}`}>
       {url ? (
