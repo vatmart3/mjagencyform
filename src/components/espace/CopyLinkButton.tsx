@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function CopyLinkButton({ url, label }: { url: string; label: string }) {
+export function CopyLinkButton({ url, label, className }: { url: string; label: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -17,7 +17,10 @@ export function CopyLinkButton({ url, label }: { url: string; label: string }) {
     <button
       type="button"
       onClick={copy}
-      className="flex h-11 w-full items-center justify-center rounded-full bg-mist text-[14px] font-semibold transition hover:bg-[#ebebef] active:scale-[0.97]"
+      className={
+        className ??
+        "flex h-11 w-full items-center justify-center rounded-full bg-mist text-[14px] font-semibold transition hover:bg-[#ebebef] active:scale-[0.97]"
+      }
     >
       <span aria-live="polite">{copied ? "Lien de parrainage copié" : label}</span>
     </button>

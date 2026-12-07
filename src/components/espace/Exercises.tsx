@@ -355,9 +355,19 @@ export function Fiche({ formationId, initial }: Ctx) {
       <div className="grid gap-4">
         {FICHE.map((f) => (
           <div key={f.id} className="grid gap-1.5">
-            <label htmlFor={`${base}-${f.id}`} className="text-[14px] text-ink">
-              <b className="font-semibold">{f.title}</b>
-              {f.hint && <span className="text-muted"> — {f.hint}</span>}
+            <label htmlFor={`${base}-${f.id}`} className="flex items-start gap-2.5 text-[14px] text-ink">
+              <span
+                aria-hidden="true"
+                className={`grid size-7 flex-none place-items-center rounded-lg font-display text-[15px] font-bold ${
+                  values[f.id]?.trim() ? "bg-blue text-white" : "bg-blue-soft text-blue"
+                }`}
+              >
+                {f.title.charAt(0)}
+              </span>
+              <span className="min-w-0 pt-1 leading-snug">
+                <b className="text-[12px] font-semibold tracking-[0.1em] text-blue uppercase">{f.title}</b>
+                {f.hint && <span className="text-muted"> — {f.hint}</span>}
+              </span>
             </label>
             <textarea
               id={`${base}-${f.id}`}

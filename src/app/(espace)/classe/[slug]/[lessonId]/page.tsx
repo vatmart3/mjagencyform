@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/espace/Avatar";
+import { LessonBadge, ModuleCover, VideoBar } from "@/components/espace/Cahier";
 import { ConfirmButton } from "@/components/espace/ConfirmButton";
 import { Icon } from "@/components/espace/Icon";
 import { Markdown } from "@/components/espace/Markdown";
@@ -11,6 +12,7 @@ import { TextForm } from "@/components/espace/TextForm";
 import { requireProfile } from "@/lib/auth";
 import { getLesson, lessonNumbers, moduleNumber, workbookHref, type Formation, type VideoSource } from "@/lib/classroom";
 import { ago, displayName } from "@/lib/community";
+import { cahierCover } from "@/lib/covers";
 import { duration, fileSize, SLUG, UUID } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -52,6 +54,26 @@ export default async function LessonPage(props: Params) {
   // Après la dernière leçon : la page de fin, si la formation en a une.
   const nextTarget = next?.id ?? (f.outro ? "bilan" : null);
   const hasModuleVideo = Boolean(mod.video_title || content?.moduleVideo);
+  const cover = cahierCover(slug);
+  const lessonNo = numbers.get(lesson.id) ?? "";
+  const videoLabel = `Vidéo ${modNum}${mod.video_minutes ? ` · ${mod.video_minutes} min` : ""}`;
+  // Page de module (comme dans le cahier) sur la première leçon d'un module filmé.
+  const moduleCover =
+    content && hasModuleVideo && indexInModule === 0 ? (
+      <ModuleCover
+        number={modNum}
+        title={mod.title}
+        description={mod.description}
+        meta={[
+          `Vidéo ${modNum}${mod.video_minutes ? ` · environ ${mod.video_minutes} minutes` : ""}`,
+          cover?.modules[modNum],
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        <ModuleVideo label={videoLabel} title={mod.video_title} player={content.moduleVideo} />
+      </ModuleCover>
+    ) : null;
 
   const toc = (
     <Toc formation={f} numbers={numbers} current={lesson.id} completed={data.completed} hasAccess={data.hasAccess} percent={data.percent} />
@@ -76,15 +98,18 @@ export default async function LessonPage(props: Params) {
             <div className="mt-4">{toc}</div>
           </details>
 
-          <article className={`${BOX} rise p-6`}>
-            <div className="flex items-start justify-between gap-4">
+          <article className={`${BOX} rise p-4 sm:p-6`}>
+            {moduleCover && <div className="mb-6">{moduleCover}</div>}
+            <div className="flex items-start justify-between gap-4 px-2 sm:px-0">
               <div className="min-w-0">
-                <small className="text-[13px] font-semibold text-faint">
-                  Module {modNum} · {mod.title} · Leçon {numbers.get(lesson.id)}
+                <small className="text-[12px] font-semibold tracking-[0.1em] text-blue uppercase">
+                  Module {modNum} · {mod.title}
                   {lesson.duration_minutes ? ` · ${duration(lesson.duration_minutes)}` : ""}
                 </small>
-                <h1 className="mt-1 text-[clamp(1.4rem,2.6vw,1.75rem)] leading-[1.2] font-semibold tracking-[-0.01em]">
-                  {lesson.title}
+                <h1 className="mt-2 flex items-start gap-2.5 text-[clamp(1.4rem,2.6vw,1.75rem)] leading-[1.2] font-semibold tracking-[-0.01em]">
+                  {lessonNo && <LessonBadge n={lessonNo} className="mt-[0.18em]" />}
+                  <span className="sr-only">Leçon {lessonNo} : </span>
+                  <span className="min-w-0">{lesson.title}</span>
                 </h1>
               </div>
               {content && (
@@ -107,23 +132,15 @@ export default async function LessonPage(props: Params) {
             {!content ? (
               <Locked formation={f} preview={data.previewLesson?.id ?? null} />
             ) : (
-              <div className="mt-5 grid gap-6">
-                {hasModuleVideo &&
-                  (indexInModule === 0 ? (
-                    <ModuleVideo number={modNum} title={mod.video_title} minutes={mod.video_minutes} player={content.moduleVideo} />
-                  ) : (
-                    <Link
-                      href={`/classe/${slug}/${mod.lessons[0].id}`}
-                      className="-mt-1 inline-flex items-center gap-2 self-start justify-self-start rounded-full bg-mist py-1.5 pr-4 pl-1.5 text-[14px] font-medium text-ink-soft transition hover:bg-[#ebebef]"
-                    >
-                      <span className="grid size-8 place-items-center rounded-full bg-ink text-white">
-                        <Icon name="play" size={14} />
-                      </span>
-                      Vidéo {modNum}
-                      {mod.video_minutes ? ` · ${mod.video_minutes} min` : ""}
-                      {mod.video_title ? ` · ${mod.video_title}` : ""}
-                    </Link>
-                  ))}
+              <div className="mt-5 grid gap-6 px-2 sm:px-0">
+                {hasModuleVideo && indexInModule > 0 && (
+                  <VideoBar
+                    href={`/classe/${slug}/${mod.lessons[0].id}`}
+                    label={videoLabel}
+                    title={mod.video_title}
+                    hint={`Dans la leçon ${numbers.get(mod.lessons[0].id) ?? ""}`}
+                  />
+                )}
 
                 {content.video && (
                   <video
@@ -445,62 +462,40 @@ function Locked({ formation, preview }: { formation: Formation; preview: string 
   );
 }
 
-function ModuleVideo({
-  number,
-  title,
-  minutes,
-  player,
-}: {
-  number: number;
-  title: string | null;
-  minutes: number | null;
-  player: VideoSource | null;
-}) {
-  const label = `Vidéo ${number}${minutes ? ` · ${minutes} min` : ""}`;
+function ModuleVideo({ label, title, player }: { label: string; title: string | null; player: VideoSource | null }) {
+  if (player) {
+    return player.kind === "iframe" ? (
+      <iframe
+        src={player.src}
+        title={title ?? label}
+        allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+        loading="lazy"
+        className="aspect-video w-full rounded-2xl bg-black"
+      />
+    ) : (
+      <video
+        src={player.src}
+        controls
+        playsInline
+        preload="metadata"
+        controlsList="nodownload"
+        className="aspect-video w-full rounded-2xl bg-black"
+      />
+    );
+  }
   return (
-    <section aria-label={`${label}${title ? ` — ${title}` : ""}`} className="grid gap-2.5">
-      {player ? (
-        player.kind === "iframe" ? (
-          <iframe
-            src={player.src}
-            title={title ?? label}
-            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-            loading="lazy"
-            className="aspect-video w-full rounded-2xl bg-ink"
-          />
-        ) : (
-          <video
-            src={player.src}
-            controls
-            playsInline
-            preload="metadata"
-            controlsList="nodownload"
-            className="aspect-video w-full rounded-2xl bg-ink"
-          />
-        )
-      ) : (
-        <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-2xl bg-ink text-white">
-          <span
-            aria-hidden="true"
-            className="absolute -top-20 -right-10 size-64 rounded-full bg-[radial-gradient(circle,rgb(0_113_227/0.45),transparent_70%)]"
-          />
-          <div className="relative grid justify-items-center gap-2 px-6 text-center">
-            <span className="grid size-14 place-items-center rounded-full bg-white/10">
-              <Icon name="play" size={24} />
-            </span>
-            <b className="text-[17px] font-semibold">Vidéo bientôt disponible</b>
-            <span className="max-w-[28em] text-[14px] text-white/70">
-              La fiche ci-dessous suffit pour avancer. La vidéo apparaîtra ici dès qu’elle sera en ligne.
-            </span>
-          </div>
-        </div>
-      )}
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[14px]">
-        <span className="font-semibold text-blue">{label}</span>
-        {title && <span className="font-medium text-ink">{title}</span>}
-      </p>
-    </section>
+    <div className="flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]">
+      <span className="grid size-10 flex-none place-items-center rounded-full bg-white/10 text-white">
+        <Icon name="play" size={17} />
+      </span>
+      <span className="grid min-w-0 gap-0.5">
+        <b className="text-[15px] font-semibold text-white">Vidéo bientôt disponible</b>
+        <span className="text-[13px] text-white/65">
+          {title ? `« ${title} » · ` : ""}La fiche ci-dessous suffit pour avancer : la vidéo apparaîtra ici dès qu’elle sera en ligne.
+        </span>
+      </span>
+    </div>
   );
 }

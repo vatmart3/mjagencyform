@@ -69,15 +69,29 @@ function inline(raw: string, prefix: string): ReactNode[] {
   return out;
 }
 
-const CALLOUTS: Record<string, { label: string; box: string; tag: string; icon: "edit" | "check" | "shield" | "pin" }> = {
-  afaire: { label: "À faire", box: "bg-blue-soft", tag: "text-blue-deep", icon: "edit" },
-  astuce: { label: "Astuce", box: "bg-[#eaf6ee]", tag: "text-[#16653a]", icon: "check" },
-  attention: { label: "Attention", box: "bg-[#fff1e0]", tag: "text-[#8a4b00]", icon: "shield" },
-  cle: { label: "À retenir", box: "bg-mist shadow-[inset_3px_0_0_var(--color-ink)]", tag: "text-ink", icon: "pin" },
+// Encadrés dans les couleurs du cahier : « À faire » en bleu plein,
+// « Astuce » bleu clair, « Attention » et « À retenir » sur fond crème.
+const CALLOUTS: Record<string, { label: string; box: string; tag: string; body: string; icon: "edit" | "check" | "shield" | "pin" }> = {
+  afaire: {
+    label: "À faire",
+    box: "bg-blue shadow-[var(--shadow-blue)]",
+    tag: "text-white/80",
+    body: "text-white [&_a]:text-white [&_a]:underline [&_p]:text-white [&_strong]:text-white",
+    icon: "edit",
+  },
+  astuce: { label: "Astuce", box: "bg-blue-soft shadow-[inset_0_0_0_1px_#d6e6fb]", tag: "text-blue", body: "text-ink", icon: "check" },
+  attention: {
+    label: "Attention",
+    box: "bg-[#fff8e7] shadow-[inset_0_0_0_1px_#f2e0b0]",
+    tag: "text-[#9a5b00]",
+    body: "text-ink",
+    icon: "shield",
+  },
+  cle: { label: "À retenir", box: "bg-[#fff8e7] shadow-[inset_0_0_0_1px_#f2e0b0]", tag: "text-[#9a5b00]", body: "text-ink", icon: "pin" },
 };
 
 /** Découpe le contenu d'un bloc ::: en éléments séparés par « +++ ». */
-function splitItems(lines: string[]) {
+export function splitItems(lines: string[]) {
   const items: string[][] = [[]];
   for (const l of lines) {
     if (l.trim() === "+++") items.push([]);
@@ -86,33 +100,98 @@ function splitItems(lines: string[]) {
   return items.map((it) => it.filter((l) => l.trim() !== "")).filter((it) => it.length > 0);
 }
 
-function Cards({ lines, cols, k }: { lines: string[]; cols: number; k: string }) {
-  const items = splitItems(lines);
-  const grid = cols <= 1 ? "" : cols === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3";
+const FLOW = /^\d+\s·\s/;
+const SPEAKER = /^(Client|Agent|IA)\s?:\s/;
+const TAG = /^\*\*([^*]+)\*\*$/;
+
+/** Ligne d'une carte : « Client : … » en dialogue, sinon texte courant. */
+function CardLine({ line, k, strong }: { line: string; k: string; strong: boolean }) {
+  const who = SPEAKER.exec(line);
   return (
-    <div className={`grid gap-3 ${grid}`}>
-      {items.map((it, i) => {
-        const strong = it[0].startsWith("!");
-        const eyebrow = strong ? it[0].slice(1) : it[0];
-        const hasTitle = it.length >= 3;
-        const title = hasTitle ? it[1] : null;
-        const body = it.slice(hasTitle ? 2 : 1);
-        return (
-          <div key={i} className={`grid content-start gap-1 rounded-2xl p-4 ${strong ? "bg-blue-soft" : "bg-mist"}`}>
-            <span className={`text-[12px] font-semibold tracking-[0.06em] uppercase ${strong ? "text-blue-deep" : "text-muted"}`}>
-              {eyebrow}
-            </span>
-            {title && <b className="text-[16px] leading-snug font-semibold text-ink">{inline(title, `${k}-${i}-t`)}</b>}
-            {body.map((l, j) => (
-              <p key={j} className="text-[15px] leading-relaxed text-ink-soft">
-                {inline(l, `${k}-${i}-${j}`)}
-              </p>
-            ))}
-          </div>
-        );
-      })}
+    <p className={`text-[15px] leading-relaxed ${strong ? "text-white/90" : "text-ink-soft"}`}>
+      {who && <b className={`font-semibold ${strong ? "text-white" : "text-ink"}`}>{who[0].trimEnd()} </b>}
+      {inline(who ? line.slice(who[0].length) : line, k)}
+    </p>
+  );
+}
+
+/**
+ * Cartes du cahier : surtitre bleu, carte mise en avant (« ! ») en bleu
+ * plein. Deux variantes automatiques : grandes lettres (méthode PERSO)
+ * quand chaque surtitre est une seule lettre, et parcours fléché quand
+ * les surtitres sont numérotés (« 1 · Déclencheur »).
+ */
+function Cards({ lines, cols, k }: { lines: string[]; cols: number; k: string }) {
+  const items = splitItems(lines).map((it) => {
+    const strong = it[0].startsWith("!");
+    const eyebrow = strong ? it[0].slice(1) : it[0];
+    const hasTitle = it.length >= 3;
+    const rest = it.slice(hasTitle ? 2 : 1);
+    const last = rest.at(-1);
+    const tag = last && rest.length > 1 && TAG.exec(last.trim()) ? TAG.exec(last.trim())![1] : null;
+    return { strong, eyebrow, title: hasTitle ? it[1] : null, body: tag ? rest.slice(0, -1) : rest, tag };
+  });
+  const letters = items.length > 1 && items.every((it) => it.eyebrow.trim().length === 1);
+  const flow = items.length > 1 && items.every((it) => FLOW.test(it.eyebrow));
+
+  const card = (it: (typeof items)[number], i: number) => (
+    <div
+      key={i}
+      className={`grid content-start gap-1 rounded-2xl p-4 ${letters ? "[&_p]:text-[14px] " : ""}${
+        it.strong ? "bg-blue text-white shadow-[var(--shadow-blue)]" : "bg-white shadow-[inset_0_0_0_1px_#e2e8f0]"
+      }`}
+    >
+      {letters ? (
+        <span aria-hidden="true" className={`font-display text-[34px] leading-none font-bold ${it.strong ? "text-white" : "text-blue"}`}>
+          {it.eyebrow}
+        </span>
+      ) : (
+        <span className={`text-[11px] font-semibold tracking-[0.12em] uppercase ${it.strong ? "text-white/75" : "text-blue"}`}>
+          {it.eyebrow}
+        </span>
+      )}
+      {it.title && (
+        <b className={`text-[16px] leading-snug font-semibold ${it.strong ? "text-white" : "text-ink"} ${letters ? "mt-1" : ""}`}>
+          {letters && <span className="sr-only">{it.eyebrow} · </span>}
+          {inline(it.title, `${k}-${i}-t`)}
+        </b>
+      )}
+      {it.body.map((l, j) => (
+        <CardLine key={j} line={l} k={`${k}-${i}-${j}`} strong={it.strong} />
+      ))}
+      {it.tag && (
+        <span className={`mt-1.5 text-[11px] font-bold tracking-[0.1em] uppercase ${it.strong ? "text-white" : "text-danger"}`}>
+          {it.tag}
+        </span>
+      )}
     </div>
   );
+
+  if (flow) {
+    return (
+      <ol className="grid gap-2 lg:[grid-template-columns:var(--flow)]" style={{ "--flow": items.map(() => "minmax(0,1fr)").join(" auto ") } as React.CSSProperties}>
+        {items.map((it, i) => (
+          <li key={i} className="contents">
+            {i > 0 && (
+              <span aria-hidden="true" className="grid place-items-center text-blue">
+                <Icon name="right" size={18} className="rotate-90 lg:rotate-0" />
+              </span>
+            )}
+            {card({ ...it, strong: it.strong || i === 1 }, i)}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+
+  const grid = letters
+    ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
+    : cols <= 1
+      ? ""
+      : cols === 2
+        ? "sm:grid-cols-2"
+        : "sm:grid-cols-2 xl:grid-cols-3";
+  return <div className={`grid gap-3 ${grid}`}>{items.map(card)}</div>;
 }
 
 function Formula({ lines, op }: { lines: string[]; op: string }) {
@@ -124,11 +203,11 @@ function Formula({ lines, op }: { lines: string[]; op: string }) {
         return (
           <div key={i} className="contents">
             {i > 0 && (
-              <span aria-hidden="true" className="grid place-items-center px-0.5 text-[22px] font-semibold text-faint">
+              <span aria-hidden="true" className="grid place-items-center px-0.5 text-[22px] font-semibold text-blue">
                 {last ? "=" : op}
               </span>
             )}
-            <div className={`grid min-w-[92px] flex-1 content-center gap-0.5 rounded-2xl px-3 py-3 text-center ${last ? "bg-blue text-white" : "bg-mist"}`}>
+            <div className={`grid min-w-[92px] flex-1 content-center gap-0.5 rounded-2xl px-3 py-3 text-center ${last ? "bg-blue text-white shadow-[var(--shadow-blue)]" : "bg-white shadow-[inset_0_0_0_1px_#e2e8f0]"}`}>
               <b className={`text-[20px] leading-tight font-semibold ${last ? "text-white" : "text-ink"}`}>{it[0]}</b>
               {it[1] && (
                 <span className={`text-[11px] font-semibold tracking-[0.06em] uppercase ${last ? "text-white/85" : "text-muted"}`}>
@@ -162,7 +241,7 @@ function Table({ rows, k }: { rows: string[]; k: string }) {
               <th
                 key={i}
                 scope="col"
-                className={`bg-mist px-3 py-2.5 font-semibold text-ink ${i === 0 ? "rounded-l-xl" : ""} ${i === head.length - 1 ? "rounded-r-xl" : ""}`}
+                className="border-b-[1.5px] border-ink px-3 py-2.5 text-[13px] font-semibold text-ink"
               >
                 {inline(h, `${k}-h${i}`)}
               </th>
@@ -256,7 +335,7 @@ function render(lines: string[], ctx: LessonContext | undefined, prefix: string)
               <Icon name={c.icon} size={15} />
               {kind === "cle" && arg ? arg : c.label}
             </span>
-            <div className="grid gap-2 text-ink">{render(inner, ctx, `${key}-`)}</div>
+            <div className={`grid gap-2 ${c.body}`}>{render(inner, ctx, `${key}-`)}</div>
           </aside>,
         );
       } else if (kind === "cartes") {
@@ -336,7 +415,7 @@ function render(lines: string[], ctx: LessonContext | undefined, prefix: string)
           <ol key={key} className="grid gap-2.5">
             {items.map((t, j) => (
               <li key={j} className="flex items-start gap-3">
-                <span className="mt-px grid size-7 flex-none place-items-center rounded-full bg-ink text-[12px] font-semibold text-white tabular-nums">
+                <span className="mt-px grid size-7 flex-none place-items-center rounded-full bg-blue-soft text-[12px] font-bold text-blue tabular-nums">
                   {String(j + 1).padStart(2, "0")}
                 </span>
                 <span className="min-w-0 pt-0.5">{inline(t, `${key}-${j}`)}</span>

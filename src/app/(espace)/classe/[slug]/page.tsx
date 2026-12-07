@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CahierHero } from "@/components/espace/Cahier";
 import { FormationCover } from "@/components/espace/FormationCover";
 import { Icon } from "@/components/espace/Icon";
 import { Progress } from "@/components/espace/Progress";
@@ -8,6 +9,7 @@ import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
 import { requireProfile } from "@/lib/auth";
 import { getFormation, lessonNumbers, moduleNumber, workbookHref } from "@/lib/classroom";
 import { upcoming } from "@/lib/community";
+import { cahierCover, type CahierCover } from "@/lib/covers";
 import { duration, euro, SLUG } from "@/lib/format";
 import { stripeReady } from "@/lib/stripe";
 import { startCheckout } from "../actions";
@@ -30,29 +32,9 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const workbook = hasAccess ? workbookHref(f) : null;
   const canBuy = !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && stripeReady();
 
-  return (
-    <div>
-      <Link href="/classe" className={BACK}>
-        <Icon name="left" size={16} />
-        Salle de classe
-      </Link>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <aside className={`${BOX} rise overflow-hidden lg:sticky lg:top-[148px]`}>
-          <FormationCover index={f.position - 1} url={data.coverUrl} locked={!hasAccess} />
-          <div className="grid gap-3 p-5">
-            <h1 className="text-[22px] leading-[1.25] font-semibold">{f.title}</h1>
-            {f.subtitle && <p className="text-[15px] text-muted">{f.subtitle}</p>}
-            <p className="flex flex-wrap gap-x-3 text-[13px] text-faint">
-              <span>
-                {f.modules.length} module{f.modules.length > 1 ? "s" : ""}
-              </span>
-              <span>
-                {lessonCount} leçon{lessonCount > 1 ? "s" : ""}
-              </span>
-              {f.duration_minutes ? <span>{duration(f.duration_minutes)}</span> : null}
-            </p>
-
+  const cover = cahierCover(f.slug);
+  const notices = (
+    <>
             {sp.achat === "merci" && !hasAccess && (
               <p role="status" className="rounded-2xl bg-[#e9f7ee] px-4 py-3 text-[14px] text-[#16653a]">
                 Paiement reçu, merci ! Votre accès s’ouvre dans quelques secondes : rechargez la page.
@@ -68,29 +50,10 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                 Le cahier PDF n’est pas encore en ligne. L’équipe le dépose très bientôt.
               </p>
             )}
-            {hasAccess ? (
-              <>
-                <Progress percent={data.percent} />
-                {data.resumeLesson && (
-                  <Link href={`/classe/${f.slug}/${data.resumeLesson.id}`} className={`${BTN} w-full`}>
-                    {data.started ? "Reprendre" : "Commencer"}
-                    <Icon name="arrow" size={16} />
-                  </Link>
-                )}
-                {workbook && (
-                  <a href={workbook} className={`${BTN2} w-full`}>
-                    <Icon name="download" size={16} />
-                    Télécharger le cahier PDF
-                  </a>
-                )}
-                {f.outro && data.percent === 100 && (
-                  <Link href={`/classe/${f.slug}/bilan`} className={`${BTN2} w-full`}>
-                    Voir mon bilan
-                  </Link>
-                )}
-              </>
-            ) : (
-              <>
+    </>
+  );
+  const buyPanel = (
+<>
                 <div className="grid gap-2">
                   <Price label="En ligne, à votre rythme" value={f.price_online_cents != null ? euro(f.price_online_cents) : "Prix à venir"} />
                   <Price
@@ -126,30 +89,9 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                     : "L’achat en ligne ouvre bientôt. En attendant, l’équipe peut vous ouvrir l’accès : posez la question dans la communauté."}
                 </p>
               </>
-            )}
-          </div>
-        </aside>
-
-        <section className={`${BOX} rise p-6`} style={{ "--i": 1 } as React.CSSProperties}>
-          <small className="text-[13px] font-semibold text-faint">Programme</small>
-          <h2 className="mt-0.5 text-[22px] font-semibold">Ce que vous allez apprendre</h2>
-          {f.description && <p className="mt-2 text-[16px] text-ink-soft">{f.description}</p>}
-
-          <ol className="mt-6 grid gap-6">
-            {f.modules.map((m, i) => (
-              <li key={m.id}>
-                <h3 className="text-[17px] font-semibold">
-                  {moduleNumber(f, i)}. {m.title}
-                </h3>
-                {m.description && <p className="mt-1 text-[14px] text-muted">{m.description}</p>}
-                {m.video_title && (
-                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-soft">
-                    <Icon name="play" size={14} className="text-blue" />
-                    Vidéo {moduleNumber(f, i)}
-                    {m.video_minutes ? ` · ${m.video_minutes} min` : ""} · {m.video_title}
-                  </p>
-                )}
-                <ul className="mt-2.5 grid">
+  );
+  const lessonList = (m: (typeof f.modules)[number]) => (
+                <ul className="mt-3 grid">
                   {m.lessons.map((l) => {
                     const open = hasAccess || l.is_preview;
                     const done = completed.has(l.id);
@@ -162,7 +104,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                         >
                           {done ? <Icon name="check" size={14} /> : !open ? <Icon name="lock" size={15} /> : null}
                         </span>
-                        <span className="w-7 flex-none text-[13px] text-faint tabular-nums">{numbers.get(l.id)}</span>
+                        <span className="w-7 flex-none text-[13px] font-semibold text-blue tabular-nums">{numbers.get(l.id)}</span>
                         <span className="min-w-0 flex-1">{l.title}</span>
                         {l.is_preview && !hasAccess && <span className={`${PILL} bg-blue-soft text-blue-deep`}>Essai</span>}
                         {l.duration_minutes ? (
@@ -186,6 +128,92 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                     );
                   })}
                 </ul>
+  );
+
+  if (cover) {
+    return (
+      <CahierLayout
+        cover={cover}
+        data={data}
+        workbook={workbook}
+        notices={notices}
+        buyPanel={buyPanel}
+        lessonList={lessonList}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <Link href="/classe" className={BACK}>
+        <Icon name="left" size={16} />
+        Salle de classe
+      </Link>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <aside className={`${BOX} rise overflow-hidden lg:sticky lg:top-[148px]`}>
+          <FormationCover index={f.position - 1} url={data.coverUrl} locked={!hasAccess} />
+          <div className="grid gap-3 p-5">
+            <h1 className="text-[22px] leading-[1.25] font-semibold">{f.title}</h1>
+            {f.subtitle && <p className="text-[15px] text-muted">{f.subtitle}</p>}
+            <p className="flex flex-wrap gap-x-3 text-[13px] text-faint">
+              <span>
+                {f.modules.length} module{f.modules.length > 1 ? "s" : ""}
+              </span>
+              <span>
+                {lessonCount} leçon{lessonCount > 1 ? "s" : ""}
+              </span>
+              {f.duration_minutes ? <span>{duration(f.duration_minutes)}</span> : null}
+            </p>
+
+            {notices}
+            {hasAccess ? (
+              <>
+                <Progress percent={data.percent} />
+                {data.resumeLesson && (
+                  <Link href={`/classe/${f.slug}/${data.resumeLesson.id}`} className={`${BTN} w-full`}>
+                    {data.started ? "Reprendre" : "Commencer"}
+                    <Icon name="arrow" size={16} />
+                  </Link>
+                )}
+                {workbook && (
+                  <a href={workbook} className={`${BTN2} w-full`}>
+                    <Icon name="download" size={16} />
+                    Télécharger le cahier PDF
+                  </a>
+                )}
+                {f.outro && data.percent === 100 && (
+                  <Link href={`/classe/${f.slug}/bilan`} className={`${BTN2} w-full`}>
+                    Voir mon bilan
+                  </Link>
+                )}
+              </>
+            ) : (
+              buyPanel
+            )}
+          </div>
+        </aside>
+
+        <section className={`${BOX} rise p-6`} style={{ "--i": 1 } as React.CSSProperties}>
+          <small className="text-[13px] font-semibold text-faint">Programme</small>
+          <h2 className="mt-0.5 text-[22px] font-semibold">Ce que vous allez apprendre</h2>
+          {f.description && <p className="mt-2 text-[16px] text-ink-soft">{f.description}</p>}
+
+          <ol className="mt-6 grid gap-6">
+            {f.modules.map((m, i) => (
+              <li key={m.id}>
+                <h3 className="text-[17px] font-semibold">
+                  {moduleNumber(f, i)}. {m.title}
+                </h3>
+                {m.description && <p className="mt-1 text-[14px] text-muted">{m.description}</p>}
+                {m.video_title && (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-soft">
+                    <Icon name="play" size={14} className="text-blue" />
+                    Vidéo {moduleNumber(f, i)}
+                    {m.video_minutes ? ` · ${m.video_minutes} min` : ""} · {m.video_title}
+                  </p>
+                )}
+                {lessonList(m)}
               </li>
             ))}
           </ol>
@@ -204,6 +232,196 @@ function Price({ label, value, best = false }: { label: string; value: string; b
     >
       <span className="text-ink-soft">{label}</span>
       <b className="text-right">{value}</b>
+    </div>
+  );
+}
+
+type FormationData = NonNullable<Awaited<ReturnType<typeof getFormation>>>;
+type ModuleData = FormationData["formation"]["modules"][number];
+
+const GLASS =
+  "inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-white/10 px-5 text-[14px] font-semibold text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)] backdrop-blur transition hover:bg-white/16 active:scale-[0.97]";
+
+/** Présentation « cahier » : couverture, sommaire à grands numéros, guide du cahier. */
+function CahierLayout({
+  cover,
+  data,
+  workbook,
+  notices,
+  buyPanel,
+  lessonList,
+}: {
+  cover: CahierCover;
+  data: FormationData;
+  workbook: string | null;
+  notices: React.ReactNode;
+  buyPanel: React.ReactNode;
+  lessonList: (m: ModuleData) => React.ReactNode;
+}) {
+  const { formation: f, hasAccess, completed, percent } = data;
+  return (
+    <div className="grid gap-6">
+      <div className="-mb-3">
+        <Link href="/classe" className={BACK}>
+          <Icon name="left" size={16} />
+          Salle de classe
+        </Link>
+        <div className="grid gap-2 empty:hidden">{notices}</div>
+      </div>
+
+      <CahierHero cover={cover} description={f.subtitle}>
+        {hasAccess ? (
+          <div className="mt-2 grid max-w-[440px] gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                role="progressbar"
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Progression"
+                className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15"
+              >
+                <div className="h-full rounded-full bg-[#2f8cff] transition-[width] duration-700" style={{ width: `${percent}%` }} />
+              </div>
+              <span className="text-[13px] font-semibold text-white/80 tabular-nums">{percent} %</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {data.resumeLesson && (
+                <Link href={`/classe/${f.slug}/${data.resumeLesson.id}`} className={BTN}>
+                  {data.started ? "Reprendre" : "Commencer"}
+                  <Icon name="arrow" size={16} />
+                </Link>
+              )}
+              {f.outro && percent === 100 && (
+                <Link href={`/classe/${f.slug}/bilan`} className={GLASS}>
+                  Voir mon bilan
+                </Link>
+              )}
+              {workbook && (
+                <a href={workbook} className={GLASS}>
+                  <Icon name="download" size={16} />
+                  Télécharger le cahier PDF
+                </a>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <a href="#acces" className={BTN}>
+              Accéder à la formation
+              <Icon name="arrow" size={16} />
+            </a>
+            {data.previewLesson && (
+              <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={GLASS}>
+                Voir la leçon d’essai
+              </Link>
+            )}
+          </div>
+        )}
+      </CahierHero>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <section className={`${BOX} rise p-6 sm:p-8`} style={{ "--i": 1 } as React.CSSProperties}>
+          <h2 className="text-[clamp(1.6rem,3vw,2rem)] font-bold tracking-[-0.03em]">
+            Sommaire<span className="text-blue">.</span>
+          </h2>
+          <p className="mt-1 text-[15px] text-muted">
+            {f.modules.length - (f.first_module_number === 0 ? 1 : 0)} modules · {data.total} leçons
+            {f.duration_minutes ? ` · environ ${duration(f.duration_minutes)}` : ""}
+          </p>
+
+          <ol className="mt-4">
+            {f.modules.map((m, i) => {
+              const n = moduleNumber(f, i);
+              const done = m.lessons.filter((l) => completed.has(l.id)).length;
+              const extra = cover.modules[n];
+              return (
+                <li
+                  key={m.id}
+                  className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 border-t border-[#ececf0] py-6 first:border-t-0 sm:grid-cols-[76px_minmax(0,1fr)] sm:gap-x-4"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="font-display text-[34px] leading-[0.9] font-bold tracking-[-0.05em] text-blue sm:text-[44px]"
+                  >
+                    {String(n).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h3 className="text-[19px] leading-snug font-semibold">
+                        <span className="sr-only">Module {n} : </span>
+                        {m.title}
+                      </h3>
+                      {hasAccess && (
+                        <span
+                          className={`flex-none text-[13px] font-semibold tabular-nums ${done === m.lessons.length && done > 0 ? "text-blue" : "text-faint"}`}
+                        >
+                          {done}/{m.lessons.length}
+                        </span>
+                      )}
+                    </div>
+                    {m.description && <p className="mt-1 text-[15px] text-muted">{m.description}</p>}
+                    {(m.video_title || extra) && (
+                      <p className="mt-2.5 inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-full bg-blue-soft py-1 pr-3 pl-1 text-[12px] font-semibold text-blue-deep">
+                        {m.video_title && (
+                          <>
+                            <span className="grid size-5 place-items-center rounded-full bg-blue text-white">
+                              <Icon name="play" size={10} />
+                            </span>
+                            Vidéo {n}
+                            {m.video_minutes ? ` · ${m.video_minutes} min` : ""}
+                          </>
+                        )}
+                        {extra && <span>{m.video_title ? `· ${extra}` : extra}</span>}
+                      </p>
+                    )}
+                    {lessonList(m)}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        <aside className="grid gap-4 lg:sticky lg:top-[148px]">
+          {hasAccess ? (
+            <section className={`${BOX} rise grid gap-4 p-6`} style={{ "--i": 2 } as React.CSSProperties}>
+              <h2 className="text-[19px] font-bold tracking-[-0.02em]">
+                Comment utiliser ce cahier<span className="text-blue">.</span>
+              </h2>
+              <p className="text-[14px] leading-relaxed text-muted">{cover.guide.intro}</p>
+              <ol className="grid gap-2.5">
+                {cover.guide.steps.map((step, i) => {
+                  const last = i === cover.guide.steps.length - 1;
+                  return (
+                    <li
+                      key={step.title}
+                      className={`grid gap-1 rounded-2xl p-4 ${last ? "bg-blue text-white" : "bg-blue-soft shadow-[inset_0_0_0_1px_#d6e6fb]"}`}
+                    >
+                      <span className={`text-[12px] font-bold ${last ? "text-white/75" : "text-blue"}`}>{i + 1}</span>
+                      <b className="text-[15px] font-semibold">{step.title}</b>
+                      <span className={`text-[13px] leading-relaxed ${last ? "text-white/85" : "text-ink-soft"}`}>{step.text}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {workbook && (
+                <a href={workbook} className={`${BTN2} w-full`}>
+                  <Icon name="download" size={16} />
+                  Télécharger le cahier PDF
+                </a>
+              )}
+            </section>
+          ) : (
+            <section id="acces" className={`${BOX} rise grid scroll-mt-40 gap-3 p-6`} style={{ "--i": 2 } as React.CSSProperties}>
+              <h2 className="text-[19px] font-bold tracking-[-0.02em]">
+                Accéder à la formation<span className="text-blue">.</span>
+              </h2>
+              {buyPanel}
+            </section>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

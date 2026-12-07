@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MiniCover } from "@/components/espace/Cahier";
+import { cahierCover } from "@/lib/covers";
 import { FormationCover } from "@/components/espace/FormationCover";
 import { Icon } from "@/components/espace/Icon";
 import { Progress } from "@/components/espace/Progress";
@@ -63,13 +65,18 @@ export default async function ClassePage() {
 
 function FormationCard({ item, index }: { item: FormationSummary; index: number }) {
   const { formation: f, hasAccess } = item;
+  const cover = cahierCover(f.slug);
   return (
     <Link
       href={`/classe/${f.slug}`}
       style={{ "--i": index } as React.CSSProperties}
       className={`${BOX} rise group flex flex-col overflow-hidden transition-[box-shadow,transform] duration-300 ease-[var(--ease-out-expo)] hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_#e5e5ea,0_22px_44px_-16px_rgb(0_0_0/0.2)]`}
     >
-      <FormationCover index={f.position - 1} url={item.coverUrl} locked={!hasAccess} />
+      {cover && !item.coverUrl ? (
+        <MiniCover cover={cover} locked={!hasAccess} />
+      ) : (
+        <FormationCover index={f.position - 1} url={item.coverUrl} locked={!hasAccess} />
+      )}
       <div className="flex flex-1 flex-col gap-2 p-5">
         <div className="flex flex-wrap gap-1.5">
           {f.status === "brouillon" && <span className={`${PILL} bg-[#fff4e0] text-[#8a5a00]`}>Brouillon</span>}
