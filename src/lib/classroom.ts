@@ -30,6 +30,8 @@ export type ModuleItem = {
   title: string;
   description: string | null;
   position: number;
+  video_title: string | null;
+  video_minutes: number | null;
   lessons: LessonItem[];
 };
 
@@ -46,12 +48,16 @@ export type Formation = {
   duration_minutes: number | null;
   status: "brouillon" | "publiee";
   position: number;
+  first_module_number: number;
+  survey_url: string | null;
+  workbook_path: string | null;
+  outro: string | null;
   modules: ModuleItem[];
 };
 
 const TREE = `id, slug, title, subtitle, description, cover_path, is_free, price_online_cents, price_onsite_cents,
-  duration_minutes, status, position,
-  modules(id, title, description, position,
+  duration_minutes, status, position, first_module_number, survey_url, workbook_path, outro,
+  modules(id, title, description, position, video_title, video_minutes,
     lessons(id, module_id, title, summary, position, duration_minutes, has_video, has_slides, is_preview))`;
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
@@ -66,6 +72,43 @@ function sortTree(f: Formation): Formation {
 }
 
 export const lessonsOf = (f: Formation) => f.modules.flatMap((m) => m.lessons);
+
+/** Numéro affiché d'un module (0 pour un module « Bienvenue »). */
+export const moduleNumber = (f: Pick<Formation, "first_module_number">, moduleIndex: number) =>
+  moduleIndex + (f.first_module_number ?? 1);
+
+/** « 2.3 » : numéro de module, puis rang de la leçon dans le module. */
+export function lessonNumbers(f: Formation) {
+  const map = new Map<string, string>();
+  f.modules.forEach((m, mi) => m.lessons.forEach((l, li) => map.set(l.id, `${moduleNumber(f, mi)}.${li + 1}`)));
+  return map;
+}
+
+/** Lien de téléchargement du cahier PDF (route qui vérifie l'accès puis signe). */
+export const workbookHref = (f: Pick<Formation, "slug" | "workbook_path">) =>
+  f.workbook_path ? `/classe/${f.slug}/cahier` : null;
+
+export type VideoSource = { kind: "iframe" | "file"; src: string };
+
+/** Lecteur à utiliser pour un lien vidéo : YouTube et Vimeo en intégré, le reste en fichier. */
+export function videoPlayer(url: string): VideoSource {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "");
+    let id: string | null = null;
+    if (host === "youtu.be") id = u.pathname.slice(1);
+    else if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com"))
+      id = u.searchParams.get("v") ?? (/^\/(?:embed|shorts|live)\/([\w-]+)/.exec(u.pathname)?.[1] ?? null);
+    if (id && /^[\w-]{6,20}$/.test(id)) return { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${id}?rel=0` };
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const m = /\/(?:video\/)?(\d+)(?:\/(\w+))?/.exec(u.pathname);
+      if (m) return { kind: "iframe", src: `https://player.vimeo.com/video/${m[1]}${m[2] ? `?h=${m[2]}` : ""}` };
+    }
+  } catch {
+    /* pas une URL : traité comme fichier */
+  }
+  return { kind: "file", src: url };
+}
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -102,6 +145,8 @@ export type FormationSummary = {
   percent: number;
   /** Première leçon non terminée (ou la première tout court). */
   nextLesson: LessonItem | null;
+  /** Dernière leçon ouverte (sinon la première non terminée) : le bouton « Reprendre ». */
+  resumeLesson: LessonItem | null;
   previewLesson: LessonItem | null;
   started: boolean;
 };
@@ -111,10 +156,14 @@ function summarize(
   hasAccess: boolean,
   coverUrl: string | null,
   completed: Set<string>,
-  touched: Set<string>,
+  progress: ProgressRow[],
 ): FormationSummary {
   const lessons = lessonsOf(formation);
   const done = lessons.filter((l) => completed.has(l.id)).length;
+  const touched = new Set(progress.map((p) => p.lesson_id));
+  const nextLesson = lessons.find((l) => !completed.has(l.id)) ?? lessons[0] ?? null;
+  // progress est trié du plus récent au plus ancien.
+  const lastOpened = progress.map((p) => lessons.find((l) => l.id === p.lesson_id)).find(Boolean) ?? null;
   return {
     formation,
     coverUrl,
@@ -122,7 +171,8 @@ function summarize(
     total: lessons.length,
     done,
     percent: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
-    nextLesson: lessons.find((l) => !completed.has(l.id)) ?? lessons[0] ?? null,
+    nextLesson,
+    resumeLesson: lastOpened ?? nextLesson,
     previewLesson: lessons.find((l) => l.is_preview) ?? null,
     started: lessons.some((l) => touched.has(l.id)),
   };
@@ -137,12 +187,11 @@ export async function getCatalog(userId: string) {
   ]);
   const formations = ((data ?? []) as Formation[]).map(sortTree);
   const completed = new Set(progress.filter((p) => p.completed_at).map((p) => p.lesson_id));
-  const touched = new Set(progress.map((p) => p.lesson_id));
 
   const items = await Promise.all(
     formations.map(async (f) => {
       const [access, cover] = await Promise.all([formationAccess(supabase, f.id), signed(supabase, f.cover_path)]);
-      return summarize(f, access, cover, completed, touched);
+      return summarize(f, access, cover, completed, progress);
     }),
   );
 
@@ -184,8 +233,7 @@ export async function getFormation(slug: string, userId: string) {
     nextWorkshopFor(supabase, formation.id),
   ]);
   const completed = new Set(progress.filter((p) => p.completed_at).map((p) => p.lesson_id));
-  const touched = new Set(progress.map((p) => p.lesson_id));
-  return { ...summarize(formation, access, cover, completed, touched), completed, workshop };
+  return { ...summarize(formation, access, cover, completed, progress), completed, workshop };
 }
 
 export type LessonQuestion = {
@@ -225,7 +273,24 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
   };
   if (!hasAccess) return { ...common, content: null };
 
-  const [{ data: content }, { data: resources }, { data: note }, { data: questions }] = await Promise.all([
+  // « Reprendre » mène à la dernière leçon ouverte : on note l'ouverture
+  // (sans toucher à completed_at).
+  const opened = supabase
+    .from("lesson_progress")
+    .upsert(
+      { user_id: userId, lesson_id: lesson.id, updated_at: new Date().toISOString() },
+      { onConflict: "user_id,lesson_id" },
+    )
+    .then(({ error }) => error && console.error("ouverture", error.message));
+
+  const [
+    { data: content },
+    { data: resources },
+    { data: note },
+    { data: questions },
+    { data: responses },
+    { data: moduleVideo },
+  ] = await Promise.all([
     supabase
       .from("lesson_contents")
       .select("body, video_path, slides_path, slide_images")
@@ -243,10 +308,14 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
       .eq("lesson_id", lesson.id)
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase.from("exercise_responses").select("key, data").eq("formation_id", base.formation.id).eq("user_id", userId),
+    supabase.from("module_videos").select("source").eq("module_id", mod.id).maybeSingle(),
+    opened,
   ]);
 
   const c = content as { body: string | null; video_path: string | null; slides_path: string | null; slide_images: string[] } | null;
-  const [video, slidesPdf, slideImages, files] = await Promise.all([
+  const videoSource = (moduleVideo as { source: string } | null)?.source ?? null;
+  const [video, slidesPdf, slideImages, files, moduleVideoUrl] = await Promise.all([
     signed(supabase, c?.video_path),
     signed(supabase, c?.slides_path),
     Promise.all((c?.slide_images ?? []).map((p) => signed(supabase, p))),
@@ -255,6 +324,8 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
         async (r) => ({ ...r, url: await signed(supabase, r.file_path, true) }),
       ),
     ),
+    // Vidéo du module : lien https tel quel, sinon fichier du bucket privé (lien signé).
+    videoSource && !/^https:\/\//.test(videoSource) ? signed(supabase, videoSource) : Promise.resolve(videoSource),
   ]);
 
   type RawQuestion = Omit<LessonQuestion, "author" | "answers"> & {
@@ -276,6 +347,10 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
       slideImages: slideImages.filter((u): u is string => Boolean(u)),
       resources: files.filter((r) => r.url),
       note: (note as { content: string } | null)?.content ?? "",
+      responses: Object.fromEntries(
+        ((responses ?? []) as { key: string; data: unknown }[]).map((r) => [r.key, r.data]),
+      ) as Record<string, unknown>,
+      moduleVideo: moduleVideoUrl ? videoPlayer(moduleVideoUrl) : null,
       questions: raw.map(
         (q): LessonQuestion => ({
           id: q.id,

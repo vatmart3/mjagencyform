@@ -9,7 +9,7 @@ import { Progress } from "@/components/espace/Progress";
 import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
 import { TextForm } from "@/components/espace/TextForm";
 import { requireProfile } from "@/lib/auth";
-import { getLesson, type Formation } from "@/lib/classroom";
+import { getLesson, lessonNumbers, moduleNumber, workbookHref, type Formation, type VideoSource } from "@/lib/classroom";
 import { ago, displayName } from "@/lib/community";
 import { duration, fileSize, SLUG, UUID } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -47,8 +47,15 @@ export default async function LessonPage(props: Params) {
   const { formation: f, lesson, module: mod, moduleIndex, indexInModule, prev, next, done, content } = data;
   const isAdmin = profile.role === "admin";
   const slug = f.slug;
+  const numbers = lessonNumbers(f);
+  const modNum = moduleNumber(f, moduleIndex);
+  // Après la dernière leçon : la page de fin, si la formation en a une.
+  const nextTarget = next?.id ?? (f.outro ? "bilan" : null);
+  const hasModuleVideo = Boolean(mod.video_title || content?.moduleVideo);
 
-  const toc = <Toc formation={f} current={lesson.id} completed={data.completed} hasAccess={data.hasAccess} percent={data.percent} />;
+  const toc = (
+    <Toc formation={f} numbers={numbers} current={lesson.id} completed={data.completed} hasAccess={data.hasAccess} percent={data.percent} />
+  );
 
   return (
     <div>
@@ -73,7 +80,7 @@ export default async function LessonPage(props: Params) {
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <small className="text-[13px] font-semibold text-faint">
-                  Module {moduleIndex + 1} · Leçon {indexInModule + 1} sur {mod.lessons.length}
+                  Module {modNum} · {mod.title} · Leçon {numbers.get(lesson.id)}
                   {lesson.duration_minutes ? ` · ${duration(lesson.duration_minutes)}` : ""}
                 </small>
                 <h1 className="mt-1 text-[clamp(1.4rem,2.6vw,1.75rem)] leading-[1.2] font-semibold tracking-[-0.01em]">
@@ -101,6 +108,23 @@ export default async function LessonPage(props: Params) {
               <Locked formation={f} preview={data.previewLesson?.id ?? null} />
             ) : (
               <div className="mt-5 grid gap-6">
+                {hasModuleVideo &&
+                  (indexInModule === 0 ? (
+                    <ModuleVideo number={modNum} title={mod.video_title} minutes={mod.video_minutes} player={content.moduleVideo} />
+                  ) : (
+                    <Link
+                      href={`/classe/${slug}/${mod.lessons[0].id}`}
+                      className="-mt-1 inline-flex items-center gap-2 self-start justify-self-start rounded-full bg-mist py-1.5 pr-4 pl-1.5 text-[14px] font-medium text-ink-soft transition hover:bg-[#ebebef]"
+                    >
+                      <span className="grid size-8 place-items-center rounded-full bg-ink text-white">
+                        <Icon name="play" size={14} />
+                      </span>
+                      Vidéo {modNum}
+                      {mod.video_minutes ? ` · ${mod.video_minutes} min` : ""}
+                      {mod.video_title ? ` · ${mod.video_title}` : ""}
+                    </Link>
+                  ))}
+
                 {content.video && (
                   <video
                     src={content.video}
@@ -149,7 +173,10 @@ export default async function LessonPage(props: Params) {
                 )}
 
                 {content.body ? (
-                  <Markdown source={content.body} />
+                  <Markdown
+                    source={content.body}
+                    ctx={{ formationId: f.id, responses: content.responses, workbookHref: workbookHref(f) }}
+                  />
                 ) : (
                   !content.video &&
                   content.slideImages.length === 0 && (
@@ -173,22 +200,27 @@ export default async function LessonPage(props: Params) {
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {prev && (
-                      <Link href={`/classe/${slug}/${prev.id}`} className={`${BTN2} h-10`}>
+                      <Link href={`/classe/${slug}/${prev.id}`} className={BTN2}>
                         <Icon name="left" size={16} />
                         Précédente
                       </Link>
                     )}
                     {!done ? (
-                      <form action={setLessonDone.bind(null, slug, lesson.id, true, next?.id ?? null)}>
-                        <button type="submit" className={`${BTN} h-10`}>
-                          {next ? "Terminer et continuer" : "Terminer la formation"}
+                      <form action={setLessonDone.bind(null, slug, lesson.id, true, nextTarget)}>
+                        <button type="submit" className={BTN}>
+                          J’ai terminé
                           <Icon name="arrow" size={16} />
                         </button>
                       </form>
+                    ) : next ? (
+                      <Link href={`/classe/${slug}/${next.id}`} className={BTN}>
+                        Leçon suivante
+                        <Icon name="arrow" size={16} />
+                      </Link>
                     ) : (
-                      next && (
-                        <Link href={`/classe/${slug}/${next.id}`} className={`${BTN} h-10`}>
-                          Leçon suivante
+                      f.outro && (
+                        <Link href={`/classe/${slug}/bilan`} className={BTN}>
+                          Voir mon bilan
                           <Icon name="arrow" size={16} />
                         </Link>
                       )
@@ -319,12 +351,14 @@ export default async function LessonPage(props: Params) {
 
 function Toc({
   formation,
+  numbers,
   current,
   completed,
   hasAccess,
   percent,
 }: {
   formation: Formation;
+  numbers: Map<string, string>;
   current: string;
   completed: Set<string>;
   hasAccess: boolean;
@@ -340,7 +374,7 @@ function Toc({
         <div key={m.id}>
           <h3 className="mb-1 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-faint">
             <span>
-              {i + 1}. {m.title}
+              {moduleNumber(formation, i)}. {m.title}
             </span>
             {hasAccess && (
               <span className="tabular-nums">
@@ -365,11 +399,13 @@ function Toc({
                 <li key={l.id}>
                   {open ? (
                     <Link href={`/classe/${formation.slug}/${l.id}`} aria-current={isCurrent ? "page" : undefined} className={cls}>
+                      <span className="w-7 flex-none text-[12px] text-faint tabular-nums">{numbers.get(l.id)}</span>
                       <span className="min-w-0 flex-1">{l.title}</span>
                       {mark}
                     </Link>
                   ) : (
                     <span className={cls}>
+                      <span className="w-7 flex-none text-[12px] text-faint tabular-nums">{numbers.get(l.id)}</span>
                       <span className="min-w-0 flex-1">{l.title}</span>
                       {mark}
                     </span>
@@ -406,5 +442,65 @@ function Locked({ formation, preview }: { formation: Formation; preview: string 
         </Link>
       </div>
     </div>
+  );
+}
+
+function ModuleVideo({
+  number,
+  title,
+  minutes,
+  player,
+}: {
+  number: number;
+  title: string | null;
+  minutes: number | null;
+  player: VideoSource | null;
+}) {
+  const label = `Vidéo ${number}${minutes ? ` · ${minutes} min` : ""}`;
+  return (
+    <section aria-label={`${label}${title ? ` — ${title}` : ""}`} className="grid gap-2.5">
+      {player ? (
+        player.kind === "iframe" ? (
+          <iframe
+            src={player.src}
+            title={title ?? label}
+            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            loading="lazy"
+            className="aspect-video w-full rounded-2xl bg-ink"
+          />
+        ) : (
+          <video
+            src={player.src}
+            controls
+            playsInline
+            preload="metadata"
+            controlsList="nodownload"
+            className="aspect-video w-full rounded-2xl bg-ink"
+          />
+        )
+      ) : (
+        <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-2xl bg-ink text-white">
+          <span
+            aria-hidden="true"
+            className="absolute -top-20 -right-10 size-64 rounded-full bg-[radial-gradient(circle,rgb(0_113_227/0.45),transparent_70%)]"
+          />
+          <div className="relative grid justify-items-center gap-2 px-6 text-center">
+            <span className="grid size-14 place-items-center rounded-full bg-white/10">
+              <Icon name="play" size={24} />
+            </span>
+            <b className="text-[17px] font-semibold">Vidéo bientôt disponible</b>
+            <span className="max-w-[28em] text-[14px] text-white/70">
+              La fiche ci-dessous suffit pour avancer. La vidéo apparaîtra ici dès qu’elle sera en ligne.
+            </span>
+          </div>
+        </div>
+      )}
+      <p className="flex flex-wrap items-baseline gap-x-2 text-[14px]">
+        <span className="font-semibold text-blue">{label}</span>
+        {title && <span className="font-medium text-ink">{title}</span>}
+      </p>
+    </section>
   );
 }

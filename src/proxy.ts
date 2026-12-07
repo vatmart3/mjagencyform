@@ -8,9 +8,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Toutes les routes, sauf les fichiers statiques et les images : la
   // protection s'applique par défaut, une nouvelle page est privée dès
-  // sa création. (Le webhook Stripe, qui n'a pas de session, sera ajouté
-  // à cette liste d'exclusions à l'étape 4.)
+  // sa création. Seule exception : le webhook Stripe, appelé par Stripe
+  // sans session (il vérifie lui-même la signature de chaque appel).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt|api/stripe/webhook|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)",
   ],
 };

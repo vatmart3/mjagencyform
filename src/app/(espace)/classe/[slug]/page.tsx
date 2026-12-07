@@ -6,23 +6,29 @@ import { Icon } from "@/components/espace/Icon";
 import { Progress } from "@/components/espace/Progress";
 import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
 import { requireProfile } from "@/lib/auth";
-import { getFormation } from "@/lib/classroom";
+import { getFormation, lessonNumbers, moduleNumber, workbookHref } from "@/lib/classroom";
 import { upcoming } from "@/lib/community";
 import { duration, euro, SLUG } from "@/lib/format";
+import { stripeReady } from "@/lib/stripe";
+import { startCheckout } from "../actions";
 
 export async function generateMetadata({ params }: PageProps<"/classe/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   return { title: SLUG.test(slug) ? "Formation" : "Salle de classe" };
 }
 
-export default async function FormationPage({ params }: PageProps<"/classe/[slug]">) {
+export default async function FormationPage({ params, searchParams }: PageProps<"/classe/[slug]">) {
   const profile = await requireProfile();
   const { slug } = await params;
+  const sp = await searchParams;
   if (!SLUG.test(slug)) notFound();
   const data = await getFormation(slug, profile.id);
   if (!data) notFound();
   const { formation: f, hasAccess, completed, workshop } = data;
   const lessonCount = data.total;
+  const numbers = lessonNumbers(f);
+  const workbook = hasAccess ? workbookHref(f) : null;
+  const canBuy = !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && stripeReady();
 
   return (
     <div>
@@ -47,13 +53,39 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
               {f.duration_minutes ? <span>{duration(f.duration_minutes)}</span> : null}
             </p>
 
+            {sp.achat === "merci" && !hasAccess && (
+              <p role="status" className="rounded-2xl bg-[#e9f7ee] px-4 py-3 text-[14px] text-[#16653a]">
+                Paiement reçu, merci ! Votre accès s’ouvre dans quelques secondes : rechargez la page.
+              </p>
+            )}
+            {sp.achat === "erreur" && (
+              <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
+                Le paiement n’a pas pu démarrer. Réessayez dans un instant, ou écrivez-nous depuis la communauté.
+              </p>
+            )}
+            {sp.cahier === "indisponible" && (
+              <p role="alert" className="rounded-2xl bg-mist px-4 py-3 text-[14px] text-ink-soft">
+                Le cahier PDF n’est pas encore en ligne. L’équipe le dépose très bientôt.
+              </p>
+            )}
             {hasAccess ? (
               <>
                 <Progress percent={data.percent} />
-                {data.nextLesson && (
-                  <Link href={`/classe/${f.slug}/${data.nextLesson.id}`} className={`${BTN} w-full`}>
+                {data.resumeLesson && (
+                  <Link href={`/classe/${f.slug}/${data.resumeLesson.id}`} className={`${BTN} w-full`}>
                     {data.started ? "Reprendre" : "Commencer"}
                     <Icon name="arrow" size={16} />
+                  </Link>
+                )}
+                {workbook && (
+                  <a href={workbook} className={`${BTN2} w-full`}>
+                    <Icon name="download" size={16} />
+                    Télécharger le cahier PDF
+                  </a>
+                )}
+                {f.outro && data.percent === 100 && (
+                  <Link href={`/classe/${f.slug}/bilan`} className={`${BTN2} w-full`}>
+                    Voir mon bilan
                   </Link>
                 )}
               </>
@@ -73,8 +105,15 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
                     best
                   />
                 </div>
+                {canBuy && (
+                  <form action={startCheckout.bind(null, f.slug)}>
+                    <button type="submit" className={`${BTN} w-full`}>
+                      Acheter en ligne · {euro(f.price_online_cents!)}
+                    </button>
+                  </form>
+                )}
                 {data.previewLesson && (
-                  <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={`${BTN} w-full`}>
+                  <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={`${canBuy ? BTN2 : BTN} w-full`}>
                     Voir la leçon d’essai
                   </Link>
                 )}
@@ -82,8 +121,9 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
                   Voir les dates en présentiel
                 </Link>
                 <p className="text-[13px] text-muted">
-                  L’achat en ligne ouvre bientôt. En attendant, l’équipe peut vous ouvrir l’accès : posez la question
-                  dans la communauté.
+                  {canBuy
+                    ? "Paiement sécurisé par Stripe. L’accès s’ouvre dès le paiement confirmé. Vous avez suivi l’atelier à Sète ? L’équipe vous ouvre l’accès : posez la question dans la communauté."
+                    : "L’achat en ligne ouvre bientôt. En attendant, l’équipe peut vous ouvrir l’accès : posez la question dans la communauté."}
                 </p>
               </>
             )}
@@ -99,9 +139,16 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
             {f.modules.map((m, i) => (
               <li key={m.id}>
                 <h3 className="text-[17px] font-semibold">
-                  {i + 1}. {m.title}
+                  {moduleNumber(f, i)}. {m.title}
                 </h3>
                 {m.description && <p className="mt-1 text-[14px] text-muted">{m.description}</p>}
+                {m.video_title && (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-soft">
+                    <Icon name="play" size={14} className="text-blue" />
+                    Vidéo {moduleNumber(f, i)}
+                    {m.video_minutes ? ` · ${m.video_minutes} min` : ""} · {m.video_title}
+                  </p>
+                )}
                 <ul className="mt-2.5 grid">
                   {m.lessons.map((l) => {
                     const open = hasAccess || l.is_preview;
@@ -115,6 +162,7 @@ export default async function FormationPage({ params }: PageProps<"/classe/[slug
                         >
                           {done ? <Icon name="check" size={14} /> : !open ? <Icon name="lock" size={15} /> : null}
                         </span>
+                        <span className="w-7 flex-none text-[13px] text-faint tabular-nums">{numbers.get(l.id)}</span>
                         <span className="min-w-0 flex-1">{l.title}</span>
                         {l.is_preview && !hasAccess && <span className={`${PILL} bg-blue-soft text-blue-deep`}>Essai</span>}
                         {l.duration_minutes ? (

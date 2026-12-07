@@ -5,7 +5,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import { requireProfile } from "@/lib/auth";
+import { siteUrl } from "@/lib/env";
 import { SLUG } from "@/lib/format";
+import { createCheckoutSession, stripeReady } from "@/lib/stripe";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /* Écritures de la salle de classe, toujours au nom du membre : la RLS
@@ -17,18 +20,24 @@ const path = (slug: string, lessonId: string) => `/classe/${slug}/${lessonId}`;
 const fail = (message: string): ActionState => ({ status: "error", message });
 const ok = (message?: string): ActionState => ({ status: "success", message, nonce: Date.now() });
 
-/** Coche (ou décoche) une leçon ; « Terminer et continuer » enchaîne sur la suivante. */
+/** Coche (ou décoche) une leçon ; « J'ai terminé » enchaîne sur la suivante,
+    ou sur la page de fin (« bilan ») après la dernière leçon. */
 export async function setLessonDone(slug: string, lessonId: string, done: boolean, nextId: string | null) {
   const profile = await requireProfile();
   const p = ids.safeParse({ slug, lessonId });
   if (!p.success) return;
-  const next = nextId && z.uuid().safeParse(nextId).success ? nextId : null;
+  const next = nextId === "bilan" || (nextId && z.uuid().safeParse(nextId).success) ? nextId : null;
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("lesson_progress")
     .upsert(
-      { user_id: profile.id, lesson_id: lessonId, completed_at: done ? new Date().toISOString() : null },
+      {
+        user_id: profile.id,
+        lesson_id: lessonId,
+        completed_at: done ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      },
       { onConflict: "user_id,lesson_id" },
     );
   if (error) console.error("progression", error.message);
@@ -117,4 +126,49 @@ export async function deleteAnswer(slug: string, lessonId: string, answerId: str
   const supabase = await createClient();
   await supabase.from("lesson_answers").delete().eq("id", answerId);
   revalidatePath(path(slug, lessonId));
+}
+
+/** Achat en ligne : crée l'achat « en attente » puis envoie vers Stripe Checkout.
+    L'accès n'est ouvert QUE par le webhook, une fois le paiement confirmé. */
+export async function startCheckout(slug: string) {
+  const profile = await requireProfile();
+  if (!SLUG.test(slug) || !stripeReady()) redirect(`/classe/${slug}`);
+
+  const supabase = await createClient();
+  const { data: f } = await supabase
+    .from("formations")
+    .select("id, title, price_online_cents, status, is_free")
+    .eq("slug", slug)
+    .maybeSingle();
+  if (!f || f.status !== "publiee" || f.is_free || f.price_online_cents == null || f.price_online_cents <= 0) {
+    redirect(`/classe/${slug}`);
+  }
+  const { data: access } = await supabase.rpc("has_formation_access", { p_formation_id: f.id });
+  if (access === true) redirect(`/classe/${slug}`);
+
+  const admin = createAdminClient()!;
+  const { data: purchase, error } = await admin
+    .from("purchases")
+    .insert({ user_id: profile.id, kind: "formation", formation_id: f.id, amount_cents: f.price_online_cents })
+    .select("id")
+    .single();
+  if (error || !purchase) {
+    console.error("achat", error?.message);
+    redirect(`/classe/${slug}?achat=erreur`);
+  }
+
+  const base = siteUrl();
+  const session = await createCheckoutSession({
+    purchaseId: purchase.id,
+    userId: profile.id,
+    formationId: f.id,
+    title: f.title,
+    amountCents: f.price_online_cents,
+    email: profile.email,
+    successUrl: `${base}/classe/${slug}?achat=merci`,
+    cancelUrl: `${base}/classe/${slug}`,
+  });
+  if (!session) redirect(`/classe/${slug}?achat=erreur`);
+  await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);
+  redirect(session.url);
 }

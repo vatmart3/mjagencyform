@@ -24,9 +24,9 @@ export default async function ClassePage() {
         </p>
       </header>
 
-      {resume?.nextLesson && (
+      {resume?.resumeLesson && (
         <Link
-          href={`/classe/${resume.formation.slug}/${resume.nextLesson.id}`}
+          href={`/classe/${resume.formation.slug}/${resume.resumeLesson.id}`}
           className={`${BOX} rise group mb-6 flex flex-wrap items-center gap-4 px-5 py-4 transition hover:-translate-y-0.5`}
         >
           <span className="grid size-11 place-items-center rounded-full bg-blue text-white">
@@ -34,7 +34,7 @@ export default async function ClassePage() {
           </span>
           <span className="min-w-0 flex-1">
             <small className="block text-[13px] font-semibold text-blue">Reprendre où vous en étiez</small>
-            <b className="block truncate text-[16px]">{resume.nextLesson.title}</b>
+            <b className="block truncate text-[16px]">{resume.resumeLesson.title}</b>
             <span className="block truncate text-[13px] text-faint">{resume.formation.title}</span>
           </span>
           <span className="w-full sm:w-44">

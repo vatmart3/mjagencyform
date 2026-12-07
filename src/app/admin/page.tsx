@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Back-office" };
@@ -24,6 +25,12 @@ export default async function AdminPage() {
         Cette page n&apos;est visible que des comptes admin. Le back-office complet (contenus, membres,
         ateliers) arrive à l&apos;étape 3.
       </p>
+      <Link
+        href="/admin/formations"
+        className="mt-6 inline-flex h-11 items-center rounded-full bg-blue px-5 text-[0.875rem] font-semibold text-white transition hover:bg-blue-hover"
+      >
+        Gérer les formations
+      </Link>
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
         <Stat label="Membres inscrits" value={members ?? 0} />
         <Stat label="Formations" value={formations ?? 0} />
