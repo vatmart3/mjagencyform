@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CahierHero } from "@/components/espace/Cahier";
 import { FormationCover } from "@/components/espace/FormationCover";
 import { PosterArt } from "@/components/espace/Poster";
@@ -29,6 +29,23 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const data = await getFormation(slug, profile.id);
   if (!data) notFound();
   const { formation: f, hasAccess, completed, workshop } = data;
+
+  // Ouvrir une formation mène directement à la vue leçon (sommaire + contenu) :
+  // la leçon à reprendre si l'élève a la formation, sinon la leçon d'essai.
+  // ?programme=1 garde l'ancienne page de présentation.
+  if (sp.programme !== "1") {
+    const first = f.modules[0]?.lessons[0] ?? null;
+    const target = hasAccess ? (data.resumeLesson ?? first) : (data.previewLesson ?? first);
+    if (target) {
+      const keep = new URLSearchParams();
+      for (const k of ["achat", "cahier"] as const) {
+        const v = sp[k];
+        if (typeof v === "string") keep.set(k, v);
+      }
+      const qs = keep.size ? `?${keep}` : "";
+      redirect(`/classe/${slug}/${target.id}${qs}`);
+    }
+  }
   const lessonCount = data.total;
   const numbers = lessonNumbers(f);
   const workbook = hasAccess ? workbookHref(f) : null;

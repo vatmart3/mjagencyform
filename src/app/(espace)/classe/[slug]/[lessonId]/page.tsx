@@ -35,7 +35,8 @@ export default async function LessonPage({ params, searchParams }: Params) {
   if (!SLUG.test(slug) || !UUID.test(lessonId)) notFound();
   const isAdmin = profile.role === "admin";
   // Aperçu « comme un élève » (équipe) : ?eleve=1
-  const asStudent = isAdmin && (await searchParams).eleve === "1";
+  const sp = await searchParams;
+  const asStudent = isAdmin && sp.eleve === "1";
   const data = await getLesson(slug, lessonId, profile.id, asStudent);
   if (!data) notFound();
 
@@ -62,6 +63,7 @@ export default async function LessonPage({ params, searchParams }: Params) {
     current: lesson.id,
     done: all.filter((l) => data.completed.has(l.id)).length,
     total: all.length,
+    workbook: data.hasAccess ? workbookHref(f) : null,
     sections: f.modules.map((m, mi) => ({
       id: m.id,
       title: `${moduleNumber(f, mi)}. ${m.title}`,
@@ -96,10 +98,31 @@ export default async function LessonPage({ params, searchParams }: Params) {
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="flex items-center justify-between gap-3 min-[900px]:hidden">
             <SommaireMobile data={toc} />
-            <Link href={`/classe/${slug}`} className="min-w-0 truncate text-[14px] font-semibold text-blue hover:underline">
-              {f.title}
+            <Link href="/classe" className="min-w-0 truncate text-[14px] font-semibold text-blue hover:underline">
+              Salle de classe
             </Link>
           </div>
+
+          {sp.achat === "merci" && !data.hasAccess && (
+            <p role="status" className="rounded-2xl bg-[#e9f7ee] px-4 py-3 text-[14px] text-[#16653a]">
+              Paiement reçu, merci ! Votre accès s’ouvre dans quelques secondes : rechargez la page.
+            </p>
+          )}
+          {sp.achat === "merci" && data.hasAccess && (
+            <p role="status" className="rounded-2xl bg-[#e9f7ee] px-4 py-3 text-[14px] text-[#16653a]">
+              Paiement reçu, merci ! Toute la formation est ouverte.
+            </p>
+          )}
+          {sp.achat === "erreur" && (
+            <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
+              Le paiement n’a pas pu démarrer. Réessayez dans un instant, ou écrivez-nous depuis la communauté.
+            </p>
+          )}
+          {sp.cahier === "indisponible" && (
+            <p role="alert" className="rounded-2xl bg-mist px-4 py-3 text-[14px] text-ink-soft">
+              Le cahier PDF n’est pas encore en ligne. L’équipe le dépose très bientôt.
+            </p>
+          )}
 
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#fff8e7] px-4 py-3 text-[14px] text-[#6b4400] shadow-[inset_0_0_0_1px_#f2e0b0]">

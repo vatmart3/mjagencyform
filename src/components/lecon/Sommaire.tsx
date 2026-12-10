@@ -20,6 +20,8 @@ export type TocData = {
   done: number;
   total: number;
   sections: TocSection[];
+  /** Lien du cahier PDF (élèves qui ont la formation). */
+  workbook?: string | null;
 };
 
 const pct = (d: number, t: number) => (t ? Math.round((d / t) * 100) : 0);
@@ -121,9 +123,14 @@ export function Sommaire({ data }: { data: TocData }) {
   return (
     <nav aria-label="Sommaire de la formation" className="grid gap-4">
       <div className="grid gap-2.5 px-3">
-        <Link href={`/classe/${data.slug}`} className="text-[17px] leading-[1.3] font-semibold text-ink hover:text-blue">
-          {data.title}
+        <Link
+          href="/classe"
+          className="-ml-2 inline-flex min-h-9 items-center gap-1 self-start rounded-full px-2 text-[13px] font-semibold text-blue hover:bg-blue-soft"
+        >
+          <Icon name="left" size={14} />
+          Salle de classe
         </Link>
+        <h2 className="text-[17px] leading-[1.3] font-semibold text-ink">{data.title}</h2>
         <div
           role="progressbar"
           aria-valuemin={0}
@@ -155,6 +162,15 @@ export function Sommaire({ data }: { data: TocData }) {
             />
           ))}
         </div>
+      )}
+      {data.workbook && (
+        <a
+          href={data.workbook}
+          className="mx-2 flex min-h-11 items-center gap-2 rounded-xl bg-mist px-3 text-[14px] font-semibold text-ink transition hover:bg-blue-soft hover:text-blue"
+        >
+          <Icon name="download" size={16} />
+          Télécharger le cahier PDF
+        </a>
       )}
     </nav>
   );
