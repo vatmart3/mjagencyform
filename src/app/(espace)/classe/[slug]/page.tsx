@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CahierHero } from "@/components/espace/Cahier";
 import { FormationCover } from "@/components/espace/FormationCover";
+import { PosterArt } from "@/components/espace/Poster";
+import { posterOf } from "@/lib/catalogue";
 import { Icon } from "@/components/espace/Icon";
 import { Progress } from "@/components/espace/Progress";
 import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
@@ -93,7 +95,8 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const lessonList = (m: (typeof f.modules)[number]) => (
                 <ul className="mt-3 grid">
                   {m.lessons.map((l) => {
-                    const open = hasAccess || l.is_preview;
+                    const soon = l.status !== "publiee";
+                    const open = (hasAccess || l.is_preview) && !soon;
                     const done = completed.has(l.id);
                     const row = (
                       <>
@@ -102,11 +105,21 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                             done ? "bg-blue text-white" : open ? "shadow-[inset_0_0_0_1.5px_#d2d2d7]" : "text-faint"
                           }`}
                         >
-                          {done ? <Icon name="check" size={14} /> : !open ? <Icon name="lock" size={15} /> : null}
+                          {done ? (
+                            <Icon name="check" size={14} />
+                          ) : soon ? (
+                            <Icon name="clock" size={14} />
+                          ) : !open ? (
+                            <Icon name="lock" size={15} />
+                          ) : null}
                         </span>
                         <span className="w-7 flex-none text-[13px] font-semibold text-blue tabular-nums">{numbers.get(l.id)}</span>
                         <span className="min-w-0 flex-1">{l.title}</span>
-                        {l.is_preview && !hasAccess && <span className={`${PILL} bg-blue-soft text-blue-deep`}>Essai</span>}
+                        {soon ? (
+                          <span className={`${PILL} bg-mist text-muted`}>Bientôt disponible</span>
+                        ) : (
+                          l.is_preview && !hasAccess && <span className={`${PILL} bg-blue-soft text-blue-deep`}>Gratuite</span>
+                        )}
                         {l.duration_minutes ? (
                           <span className="text-[13px] text-faint tabular-nums">{duration(l.duration_minutes)}</span>
                         ) : null}
@@ -152,14 +165,25 @@ export default async function FormationPage({ params, searchParams }: PageProps<
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <aside className={`${BOX} rise overflow-hidden lg:sticky lg:top-[148px]`}>
-          <FormationCover index={f.position - 1} url={data.coverUrl} slug={f.slug} locked={!hasAccess} priority />
+          {data.coverUrl ? (
+            <FormationCover index={f.position - 1} url={data.coverUrl} slug={f.slug} locked={!hasAccess} priority />
+          ) : (
+            <PosterArt
+              poster={posterOf(f)}
+              lessons={lessonCount}
+              hours={f.duration_minutes ? duration(f.duration_minutes) : null}
+            />
+          )}
           <div className="grid gap-3 p-5">
             <h1 className="text-[22px] leading-[1.25] font-semibold">{f.title}</h1>
             {f.subtitle && <p className="text-[15px] text-muted">{f.subtitle}</p>}
             <p className="flex flex-wrap gap-x-3 text-[13px] text-faint">
-              <span>
-                {f.modules.length} module{f.modules.length > 1 ? "s" : ""}
-              </span>
+              {f.level && <span>{f.level}</span>}
+              {f.modules.length > 1 && (
+                <span>
+                  {f.modules.length} sections
+                </span>
+              )}
               <span>
                 {lessonCount} leçon{lessonCount > 1 ? "s" : ""}
               </span>

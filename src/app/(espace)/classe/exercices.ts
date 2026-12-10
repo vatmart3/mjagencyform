@@ -13,11 +13,19 @@ import { createClient } from "@/lib/supabase/server";
 const input = z.object({
   formationId: z.uuid(),
   key: z.string().regex(EXERCISE_KEY),
+  lessonId: z.uuid().nullable(),
 });
 
-export async function saveExercise(formationId: string, key: string, data: unknown): Promise<{ ok: boolean }> {
+/** lessonId : la leçon où la réponse est donnée. Dans une leçon d'essai,
+    c'est elle qui autorise l'enregistrement (la RLS vérifie l'accès). */
+export async function saveExercise(
+  formationId: string,
+  key: string,
+  data: unknown,
+  lessonId: string | null = null,
+): Promise<{ ok: boolean }> {
   const profile = await requireProfile();
-  if (!input.safeParse({ formationId, key }).success) return { ok: false };
+  if (!input.safeParse({ formationId, key, lessonId }).success) return { ok: false };
   const json = JSON.stringify(data ?? null);
   if (json.length > 30000) return { ok: false };
 
@@ -25,7 +33,7 @@ export async function saveExercise(formationId: string, key: string, data: unkno
   const { error } = await supabase
     .from("exercise_responses")
     .upsert(
-      { user_id: profile.id, formation_id: formationId, key, data: JSON.parse(json) },
+      { user_id: profile.id, formation_id: formationId, key, data: JSON.parse(json), ...(lessonId ? { lesson_id: lessonId } : {}) },
       { onConflict: "user_id,formation_id,key" },
     );
   if (error) console.error("exercice", key, error.message);

@@ -46,6 +46,49 @@ export async function setLessonDone(slug: string, lessonId: string, done: boolea
   if (!error && done && next) redirect(path(slug, next));
 }
 
+/** Bouton rond « Terminé » de la page leçon : coche ou décoche, sans quitter la page. */
+export async function markLessonDone(slug: string, lessonId: string, done: boolean): Promise<{ ok: boolean }> {
+  const profile = await requireProfile();
+  if (!ids.safeParse({ slug, lessonId }).success) return { ok: false };
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("lesson_progress")
+    .upsert(
+      { user_id: profile.id, lesson_id: lessonId, completed_at: done ? now : null, updated_at: now },
+      { onConflict: "user_id,lesson_id" },
+    );
+  if (error) console.error("progression", error.message);
+  revalidatePath("/classe", "layout");
+  return { ok: !error };
+}
+
+/** Position de lecture de la vidéo, pour reprendre où l'élève s'était arrêté. */
+export async function saveVideoPosition(lessonId: string, seconds: number): Promise<void> {
+  const profile = await requireProfile();
+  if (!z.uuid().safeParse(lessonId).success || !Number.isFinite(seconds)) return;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_progress")
+    .upsert(
+      { user_id: profile.id, lesson_id: lessonId, video_position_seconds: Math.max(0, Math.min(86400, Math.floor(seconds))) },
+      { onConflict: "user_id,lesson_id" },
+    );
+  if (error) console.error("position vidéo", error.message);
+}
+
+/** « Mes notes » : enregistrement automatique pendant la frappe. */
+export async function saveNoteText(lessonId: string, content: string): Promise<{ ok: boolean }> {
+  const profile = await requireProfile();
+  if (!z.uuid().safeParse(lessonId).success || typeof content !== "string" || content.length > 20000) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lesson_notes")
+    .upsert({ user_id: profile.id, lesson_id: lessonId, content }, { onConflict: "user_id,lesson_id" });
+  if (error) console.error("notes", error.message);
+  return { ok: !error };
+}
+
 export async function saveNote(slug: string, lessonId: string, _: ActionState, fd: FormData): Promise<ActionState> {
   const profile = await requireProfile();
   if (!ids.safeParse({ slug, lessonId }).success) return fail("Leçon introuvable.");

@@ -25,7 +25,7 @@ export type CahierCover = {
 const COVERS: Record<string, CahierCover> = {
   "creer-son-agent-ia": {
     eyebrow: "MJ FORM · Cahier de formation · Niveau 2",
-    title: ["Créer son agent", "IA"],
+    title: ["Créer vos propres", "agents IA"],
     card: {
       eyebrow: "Fiche de poste",
       title: "Votre agent d’accueil",

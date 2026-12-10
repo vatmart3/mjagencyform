@@ -1,0 +1,116 @@
+{
+  "_lisezmoi": "Catalogue MJ FORM : 16 formations en 3 parcours. Source de scripts/catalogue-vers-sql.mjs. Les leçons des formations sans contenu sont créées en brouillon (« Bientôt disponible » pour les élèves). La formation 9 garde ses 28 leçons (supabase/contenu/creer-son-agent-ia.md).",
+  "formations": [
+    {
+      "number": 1, "slug": "bases-ia-pour-de-vrai", "track": "socle", "level": "Débutant", "minutes": 180,
+      "title": "Les bases de l'IA, pour de vrai",
+      "subtitle": "Comprendre ce qu'est une IA, choisir son outil et lui parler avec méthode.",
+      "reflexes": ["Demander", "Vérifier"], "next": 2,
+      "lessons": ["Bienvenue", "C'est quoi une IA ?", "Choisir son outil", "La méthode RECETTE", "Dialoguer et relancer", "Vérifier une réponse", "Atelier : vos 10 prompts"]
+    },
+    {
+      "number": 2, "slug": "ia-responsable", "track": "socle", "level": "Tous niveaux", "minutes": 120,
+      "title": "IA responsable : données, sécurité, droit",
+      "subtitle": "Utiliser l'IA sans exposer vos données, vos clients ni votre responsabilité.",
+      "reflexes": ["Protéger", "Vérifier"], "next": 3,
+      "lessons": ["Bienvenue", "Ce que devient ce que vous tapez", "Ce qu'on ne donne jamais à une IA", "RGPD et AI Act pour les pros", "Reconnaître les arnaques à l'IA", "Droits sur les textes et les images", "Atelier : votre charte IA"]
+    },
+    {
+      "number": 3, "slug": "bases-ia-commerce", "existing": true, "track": "pro", "level": "Niveau 1", "minutes": 180,
+      "title": "L'IA au quotidien dans votre entreprise",
+      "subtitle": "Repérer où part votre temps et le reprendre, tâche après tâche.",
+      "reflexes": ["Demander", "Contextualiser", "Réutiliser"], "next": 4,
+      "lessons": ["Bienvenue", "Cartographier son temps", "Les 6 usages qui rapportent", "Atelier : le mail difficile", "Atelier : le devis", "Atelier : un mois de posts", "Calculer son gain", "Vos 3 priorités"]
+    },
+    {
+      "number": 4, "slug": "maitriser-claude", "existing": true, "track": "pro", "level": "Niveau 2", "minutes": 240,
+      "title": "Maîtriser Claude au quotidien",
+      "subtitle": "Faire de Claude votre assistant de chaque jour.",
+      "reflexes": ["Contextualiser", "Réutiliser"], "next": 5,
+      "lessons": ["Bienvenue et prise en main", "Projets et instructions", "Travailler sur ses documents", "Produire des livrables", "Connecter mail, agenda et Drive", "Atelier : vos 3 projets métier"]
+    },
+    {
+      "number": 5, "slug": "ecrire-communiquer-ia", "track": "pro", "level": "Niveau 1-2", "minutes": 180,
+      "title": "Écrire et communiquer avec l'IA",
+      "subtitle": "Des messages justes, dans votre ton, pour vos clients et votre équipe.",
+      "reflexes": ["Demander", "Réutiliser"], "next": 6,
+      "lessons": ["Bienvenue", "Votre ton de marque", "Mails et courriers", "Répondre aux avis", "Prises de parole", "Traduire et adapter"]
+    },
+    {
+      "number": 6, "slug": "marketing-visibilite-ia", "track": "pro", "level": "Niveau 2", "minutes": 240,
+      "title": "Marketing et visibilité avec l'IA",
+      "subtitle": "Être vu, localement et en ligne, sans y passer vos soirées.",
+      "reflexes": ["Contextualiser", "Réutiliser", "Vérifier"], "next": 7,
+      "lessons": ["Bienvenue", "Stratégie express", "Contenus réseaux", "Visuels avec l'IA", "Fiche Google et visibilité locale", "Site et référencement", "Mesurer ses résultats"]
+    },
+    {
+      "number": 7, "slug": "gestion-administratif-chiffres", "track": "pro", "level": "Niveau 2", "minutes": 180,
+      "title": "Gestion, administratif et chiffres",
+      "subtitle": "Tableaux, factures, relances et chiffres : la partie que personne n'aime, allégée.",
+      "reflexes": ["Contextualiser", "Vérifier"], "next": 8,
+      "lessons": ["Bienvenue", "Excel et tableaux avec l'IA", "Préparer sa compta", "Facturation et relances", "Analyser ses chiffres", "Documents administratifs"]
+    },
+    {
+      "number": 8, "slug": "manager-organiser-equipe", "track": "pro", "level": "Niveau 2", "minutes": 180,
+      "title": "Manager et organiser son équipe",
+      "subtitle": "Recruter, intégrer, organiser : l'IA au service de votre équipe.",
+      "reflexes": ["Réutiliser", "Protéger"], "next": 9,
+      "lessons": ["Bienvenue", "Recruter", "Intégrer un nouveau", "Réunions et comptes rendus", "Écrire ses procédures", "Planning et priorités"]
+    },
+    {
+      "number": 9, "slug": "creer-son-agent-ia", "existing": true, "keepLessons": true, "track": "pro", "level": "Niveau 2", "minutes": 180,
+      "title": "Créer vos propres agents IA",
+      "subtitle": "Construire, tester et faire vivre l'assistant IA de votre commerce.",
+      "reflexes": ["Contextualiser", "Vérifier", "Réutiliser"], "next": 10
+    },
+    {
+      "number": 10, "slug": "automatiser-son-activite", "track": "pro", "level": "Niveau 3", "minutes": 240,
+      "title": "Automatiser son activité",
+      "subtitle": "Brancher l'IA à vos mails, formulaires et tableaux pour que ça tourne seul.",
+      "reflexes": ["Automatiser", "Protéger"], "next": 11,
+      "lessons": ["Bienvenue", "Penser automatisation", "Choisir son outil", "Atelier : mail → tableau", "Atelier : formulaire → devis", "Atelier : avis → alerte", "Sécuriser ses automatisations"]
+    },
+    {
+      "number": 11, "slug": "solution-ia-sans-coder", "track": "pro", "level": "Niveau 3", "minutes": 360,
+      "title": "Créer sa solution IA sans coder",
+      "subtitle": "Du besoin à l'outil en ligne, sans écrire une ligne de code.",
+      "reflexes": ["Automatiser", "Réutiliser"], "next": null,
+      "lessons": ["Bienvenue", "Le besoin en cahier des charges", "Les outils no-code", "Atelier : construire l'outil", "Mettre en ligne et partager", "Limites et sécurité"]
+    },
+    {
+      "number": 12, "slug": "premiers-pas-telephone", "track": "perso", "level": "Débutant", "minutes": 120,
+      "title": "Premiers pas avec l'IA sur son téléphone",
+      "subtitle": "Installer une IA, lui parler, lui montrer une photo : en douceur.",
+      "reflexes": ["Demander", "Protéger"], "next": 13,
+      "lessons": ["Bienvenue", "Installer et parler à l'IA", "Questions du quotidien", "Photographier et comprendre", "Les bons réflexes"]
+    },
+    {
+      "number": 13, "slug": "organiser-sa-vie-ia", "track": "perso", "level": "Niveau 1", "minutes": 180,
+      "title": "Organiser sa vie avec l'IA",
+      "subtitle": "Budget, repas, planning, voyages : moins de charge mentale.",
+      "reflexes": ["Demander", "Réutiliser"], "next": 14,
+      "lessons": ["Bienvenue", "Budget", "Repas et courses", "Planning familial", "Voyages", "Événements"]
+    },
+    {
+      "number": 14, "slug": "paperasse-demarches", "track": "perso", "level": "Niveau 1", "minutes": 120,
+      "title": "Paperasse et démarches",
+      "subtitle": "Comprendre un courrier, y répondre, comparer une offre, sans se faire avoir.",
+      "reflexes": ["Vérifier", "Protéger"], "next": 15,
+      "lessons": ["Bienvenue", "Comprendre un courrier", "Rédiger ses courriers", "Comparer contrats et offres", "Limites et faux sites"]
+    },
+    {
+      "number": 15, "slug": "apprendre-creer-transmettre", "track": "perso", "level": "Niveau 1-2", "minutes": 180,
+      "title": "Apprendre, créer, transmettre",
+      "subtitle": "Apprendre à tout âge, aider aux devoirs, créer et garder la mémoire de la famille.",
+      "reflexes": ["Demander", "Contextualiser"], "next": 16,
+      "lessons": ["Bienvenue", "Apprendre avec l'IA", "Accompagner les devoirs", "Créer", "Mémoire familiale"]
+    },
+    {
+      "number": 16, "slug": "se-proteger-ere-ia", "track": "perso", "level": "Tous niveaux", "minutes": 120,
+      "title": "Se protéger à l'ère de l'IA",
+      "subtitle": "Repérer les arnaques, protéger ses données et ses proches.",
+      "reflexes": ["Protéger", "Vérifier"], "next": null,
+      "lessons": ["Bienvenue", "Les arnaques nouvelle génération", "Protéger ses données et ses photos", "Les enfants et l'IA", "Que faire si on s'est fait avoir"]
+    }
+  ]
+}

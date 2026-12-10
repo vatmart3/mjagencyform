@@ -15,7 +15,7 @@ export const NIGHT =
 
 const EYEBROW = "text-[11px] font-semibold tracking-[0.18em] uppercase";
 
-/** Titre du cahier : « Créer son agent » puis « IA. » en bleu. */
+/** Titre du cahier : première ligne en noir, seconde en bleu. */
 export function CoverTitle({ title, className = "" }: { title: [string, string]; className?: string }) {
   return (
     <h1 className={`font-display leading-[0.98] font-bold tracking-[-0.035em] text-white ${className}`}>

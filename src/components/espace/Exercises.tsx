@@ -21,9 +21,10 @@ import {
    automatiquement sur le compte de l'élève (exercise_responses).
    ===================================================================== */
 
-type SaveState = "idle" | "saving" | "saved" | "error";
+export type SaveState = "idle" | "saving" | "saved" | "error";
 
-function useAutosave<T>(formationId: string, key: string, initial: T, delay = 700) {
+export function useAutosave<T>(target: Target, key: string, initial: T, delay = 700) {
+  const { formationId, lessonId } = target;
   const [value, setValue] = useState<T>(initial);
   const [state, setState] = useState<SaveState>("idle");
   const latest = useRef(value);
@@ -44,12 +45,12 @@ function useAutosave<T>(formationId: string, key: string, initial: T, delay = 70
     let ok = true;
     do {
       dirty.current = false;
-      const res = await saveExercise(formationId, key, latest.current).catch(() => ({ ok: false }));
+      const res = await saveExercise(formationId, key, latest.current, lessonId ?? null).catch(() => ({ ok: false }));
       ok = res.ok;
     } while (dirty.current);
     busy.current = false;
     setState(ok ? "saved" : "error");
-  }, [formationId, key]);
+  }, [formationId, key, lessonId]);
 
   const update = useCallback(
     (next: T | ((prev: T) => T), immediate = false) => {
@@ -89,7 +90,7 @@ function useAutosave<T>(formationId: string, key: string, initial: T, delay = 70
   return [value, update, state] as const;
 }
 
-function SaveStatus({ state }: { state: SaveState }) {
+export function SaveStatus({ state }: { state: SaveState }) {
   const text =
     state === "saving"
       ? "Enregistrement…"
@@ -105,7 +106,7 @@ function SaveStatus({ state }: { state: SaveState }) {
   );
 }
 
-function Frame({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function Frame({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="rounded-2xl bg-white p-4 shadow-[0_0_0_1px_#e5e5ea] sm:p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -117,7 +118,7 @@ function Frame({ title, aside, children }: { title: string; aside?: ReactNode; c
   );
 }
 
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -136,7 +137,7 @@ async function copyText(text: string) {
   }
 }
 
-function CopyButton({ text, label, done, dark = false }: { text: string; label: string; done: string; dark?: boolean }) {
+export function CopyButton({ text, label, done, dark = false }: { text: string; label: string; done: string; dark?: boolean }) {
   const [copied, setCopied] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (t.current && clearTimeout(t.current)), []);
@@ -190,14 +191,17 @@ export function PromptBlock({ text }: { text: string }) {
 }
 
 /* ---- Cases « Fini quand », enregistrées ---- */
-type Ctx = { formationId: string; initial: unknown };
+/** Où enregistrer : la formation, et la leçon où la réponse est donnée
+    (indispensable dans une leçon d'essai, sans achat). */
+export type Target = { formationId: string; lessonId?: string | null };
+type Ctx = Target & { initial: unknown };
 const asRecord = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-export function Checklist({ formationId, initial, id, title, items }: Ctx & { id: string; title: string; items: string[] }) {
+export function Checklist({ formationId, lessonId, initial, id, title, items }: Ctx & { id: string; title: string; items: string[] }) {
   // Enregistré sous forme de liste ; on accepte aussi { checked: [...] }.
   const saved = Array.isArray(initial) ? initial : asRecord(initial).checked;
   const start = Array.isArray(saved) ? saved.filter((x): x is number => typeof x === "number") : [];
-  const [checked, setChecked, state] = useAutosave<number[]>(formationId, `fini:${id}`, start, 0);
+  const [checked, setChecked, state] = useAutosave<number[]>({ formationId, lessonId }, `fini:${id}`, start, 0);
   const all = items.length > 0 && items.every((_, i) => checked.includes(i));
   return (
     <section
@@ -234,9 +238,9 @@ export function Checklist({ formationId, initial, id, title, items }: Ctx & { id
 }
 
 /* ---- Champ libre enregistré (« Ma tâche la plus répétitive : ») ---- */
-export function Field({ formationId, initial, id, label }: Ctx & { id: string; label: string }) {
+export function Field({ formationId, lessonId, initial, id, label }: Ctx & { id: string; label: string }) {
   const start = typeof asRecord(initial).text === "string" ? (asRecord(initial).text as string) : "";
-  const [text, setText, state] = useAutosave<{ text: string }>(formationId, `champ:${id}`, { text: start });
+  const [text, setText, state] = useAutosave<{ text: string }>({ formationId, lessonId }, `champ:${id}`, { text: start });
   const fieldId = useId();
   return (
     <div className="grid gap-1.5">
@@ -258,11 +262,11 @@ export function Field({ formationId, initial, id, label }: Ctx & { id: string; l
 }
 
 /* ---- 1.6 · Quiz vrai ou faux, correction après chaque réponse ---- */
-export function Quiz({ formationId, initial }: Ctx) {
+export function Quiz({ formationId, lessonId, initial }: Ctx) {
   const raw = asRecord(asRecord(initial).answers);
   const start: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(raw)) if (typeof v === "boolean") start[k] = v;
-  const [answers, setAnswers, state] = useAutosave<{ answers: Record<string, boolean> }>(formationId, "quiz", { answers: start }, 0);
+  const [answers, setAnswers, state] = useAutosave<{ answers: Record<string, boolean> }>({ formationId, lessonId }, "quiz", { answers: start }, 0);
   const given = Object.keys(answers.answers).length;
   const good = QUIZ.filter((q, i) => answers.answers[i] === q.answer).length;
 
@@ -332,11 +336,11 @@ export function Quiz({ formationId, initial }: Ctx) {
 }
 
 /* ---- 2.3 · La fiche de poste, enregistrée + « Copier ma fiche » ---- */
-export function Fiche({ formationId, initial }: Ctx) {
+export function Fiche({ formationId, lessonId, initial }: Ctx) {
   const raw = asRecord(initial);
   const start: Record<string, string> = {};
   for (const f of FICHE) start[f.id] = typeof raw[f.id] === "string" ? (raw[f.id] as string) : "";
-  const [values, setValues, state] = useAutosave<Record<string, string>>(formationId, "fiche", start);
+  const [values, setValues, state] = useAutosave<Record<string, string>>({ formationId, lessonId }, "fiche", start);
   const filled = FICHE.filter((f) => values[f.id]?.trim()).length;
   const base = useId();
 
@@ -388,7 +392,7 @@ export function Fiche({ formationId, initial }: Ctx) {
 }
 
 /* ---- 4.2 · La grille du crash test ---- */
-export function CrashTest({ formationId, initial }: Ctx) {
+export function CrashTest({ formationId, lessonId, initial }: Ctx) {
   const raw = asRecord(initial);
   const g0 = asRecord(raw.grades);
   const r0 = asRecord(raw.rules);
@@ -398,7 +402,7 @@ export function CrashTest({ formationId, initial }: Ctx) {
     ) as Record<string, Grade>,
     rules: Object.fromEntries(Object.entries(r0).filter(([, v]) => typeof v === "string")) as Record<string, string>,
   };
-  const [grid, setGrid, state] = useAutosave(formationId, "crashtest", start);
+  const [grid, setGrid, state] = useAutosave({ formationId, lessonId }, "crashtest", start);
   const graded = Object.keys(grid.grades).length;
   const dangerous = Object.values(grid.grades).filter((g) => g === "dangereux").length;
   const name = useId();
@@ -480,10 +484,10 @@ export function CrashTest({ formationId, initial }: Ctx) {
 }
 
 /* ---- 5.4 · Le calculateur de temps ---- */
-export function Calculator({ formationId, initial }: Ctx) {
+export function Calculator({ formationId, lessonId, initial }: Ctx) {
   const raw = asRecord(initial);
   const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
-  const [v, setV, state] = useAutosave(formationId, "calcul", {
+  const [v, setV, state] = useAutosave({ formationId, lessonId }, "calcul", {
     perDay: str(raw.perDay),
     minutes: str(raw.minutes),
     days: str(raw.days),
@@ -537,11 +541,11 @@ export function Calculator({ formationId, initial }: Ctx) {
 }
 
 /* ---- 5.5 · Le plan sur 30 jours ---- */
-export function Plan30({ formationId, initial }: Ctx) {
+export function Plan30({ formationId, lessonId, initial }: Ctx) {
   const raw = asRecord(initial);
   const saved = Array.isArray(initial) ? initial : raw.checked;
   const start = Array.isArray(saved) ? saved.filter((x): x is string => typeof x === "string") : [];
-  const [checked, setChecked, state] = useAutosave<string[]>(formationId, "plan30", start, 0);
+  const [checked, setChecked, state] = useAutosave<string[]>({ formationId, lessonId }, "plan30", start, 0);
   const total = PLAN30.reduce((n, w) => n + w.items.length, 0);
 
   return (

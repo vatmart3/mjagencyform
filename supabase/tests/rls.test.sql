@@ -84,7 +84,12 @@ insert into public.formations (slug, title, status) values ('brouillon-secret', 
 
 -- Contenu des leçons (comme le ferait l'admin).
 insert into public.lesson_contents (lesson_id, body)
-select id, 'Contenu de ' || title from public.lessons;
+select id, 'Contenu de ' || title from public.lessons
+on conflict (lesson_id) do update set body = excluded.body;
+-- L'équipe publie les leçons de la formation 3 (les autres restent en brouillon).
+update public.lessons set status = 'publiee'
+where module_id in (select m.id from public.modules m join public.formations f on f.id = m.formation_id
+                    where f.slug = 'bases-ia-commerce');
 
 -- Un quiz avec son corrigé.
 with q as (
@@ -150,12 +155,42 @@ select tests.ok('stagiaire : ne peut pas modifier le profil d''un autre',
   (select first_name from public.profiles where id = '00000000-0000-0000-0000-0000000000c1') = 'Tom');
 set role authenticated;
 
-select tests.ok('catalogue : 3 formations publiées visibles, pas le brouillon',
-  (select count(*) from public.formations) = 3);
-select tests.ok('programme : modules et leçons visibles même verrouillés',
-  (select count(*) from public.lessons) = 19);
-select tests.ok('contenu : seules les 3 leçons d''essai sont lisibles',
-  (select count(*) from public.lesson_contents) = 3);
+select tests.ok('catalogue : 16 formations publiées visibles, pas le brouillon',
+  (select count(*) from public.formations) = 16);
+select tests.ok('catalogue : 3 parcours (socle, pro, perso)',
+  (select count(distinct track) from public.formations) = 3);
+select tests.ok('programme : 120 leçons visibles même verrouillées',
+  (select count(*) from public.lessons) = 120);
+select tests.ok('programme : une leçon « Bienvenue » gratuite par formation',
+  (select count(*) from public.lessons where is_preview) = 16);
+select tests.ok('contenu : seules les leçons d''essai PUBLIÉES sont lisibles (pas les brouillons)',
+  (select count(*) from public.lesson_contents) = 2);
+select tests.ok('contenu : has_lesson_access faux sur une leçon d''essai en brouillon',
+  not public.has_lesson_access((select l.id from public.lessons l join public.modules m on m.id = l.module_id
+    join public.formations f on f.id = m.formation_id where f.number = 1 and l.is_preview)));
+
+-- Réponses aux exercices dans une leçon d'essai, sans avoir la formation.
+select tests.ok('exercices : réponse acceptée dans la leçon d''essai',
+  not tests.refused($$insert into public.exercise_responses (user_id, formation_id, lesson_id, key, data)
+    select '00000000-0000-0000-0000-0000000000b1', f.id, l.id, 'b:essai', '{"text":"ok"}'::jsonb
+    from public.formations f join public.modules m on m.formation_id = f.id join public.lessons l on l.module_id = m.id
+    where f.slug = 'creer-son-agent-ia' and l.is_preview$$));
+select tests.ok('exercices : refusée sans leçon (formation non achetée)',
+  tests.refused($$insert into public.exercise_responses (user_id, formation_id, key, data)
+    select '00000000-0000-0000-0000-0000000000b1', id, 'b:sans-lecon', '{}'::jsonb
+    from public.formations where slug = 'creer-son-agent-ia'$$));
+select tests.ok('exercices : refusée dans une leçon payante',
+  tests.refused($$insert into public.exercise_responses (user_id, formation_id, lesson_id, key, data)
+    select '00000000-0000-0000-0000-0000000000b1', f.id, l.id, 'b:payante', '{}'::jsonb
+    from public.formations f join public.modules m on m.formation_id = f.id join public.lessons l on l.module_id = m.id
+    where f.slug = 'creer-son-agent-ia' and not l.is_preview limit 1$$));
+select tests.ok('exercices : refusée avec la leçon d''essai d''une AUTRE formation',
+  tests.refused($$insert into public.exercise_responses (user_id, formation_id, lesson_id, key, data)
+    select '00000000-0000-0000-0000-0000000000b1', f.id,
+      (select l.id from public.lessons l join public.modules m on m.id = l.module_id
+       join public.formations g on g.id = m.formation_id where g.slug = 'creer-son-agent-ia' and l.is_preview),
+      'b:autre', '{}'::jsonb
+    from public.formations f where f.slug = 'maitriser-claude'$$));
 select tests.ok('quiz : questions invisibles sans accès',
   (select count(*) from public.quiz_questions) = 0);
 select tests.ok('quiz : corrigé invisible',
@@ -175,11 +210,11 @@ select tests.ok('quiz : impossible de s''écrire une tentative réussie',
 select tests.ok('progression : refusée sur une leçon verrouillée',
   tests.refused($$insert into public.lesson_progress (user_id, lesson_id)
     select '00000000-0000-0000-0000-0000000000b1', l.id from public.lessons l
-    where not l.is_preview limit 1$$));
+    where not l.is_preview and l.status = 'publiee' limit 1$$));
 select tests.ok('progression : acceptée sur une leçon d''essai',
   not tests.refused($$insert into public.lesson_progress (user_id, lesson_id)
     select '00000000-0000-0000-0000-0000000000b1', l.id from public.lessons l
-    where l.is_preview limit 1$$));
+    where l.is_preview and l.status = 'publiee' limit 1$$));
 
 select tests.ok('stockage : seuls la couverture et la vidéo d''essai sont visibles',
   (select count(*) from storage.objects where bucket_id = 'formations') = 2);
@@ -208,7 +243,7 @@ select tests.ok('ateliers : réserver directement est refusé',
 
 -- Notes personnelles
 insert into public.lesson_notes (user_id, lesson_id, content)
-  select '00000000-0000-0000-0000-0000000000b1', id, 'Ma note secrète' from public.lessons where is_preview limit 1;
+  select '00000000-0000-0000-0000-0000000000b1', id, 'Ma note secrète' from public.lessons where is_preview and status = 'publiee' limit 1;
 
 select tests.ok('parrainage : 1 filleul inscrit, 0 acheteur',
   (select signed_up = 1 and purchased = 0 from public.my_referral_stats()));
@@ -221,7 +256,7 @@ set role authenticated;
 select tests.as_user('00000000-0000-0000-0000-0000000000a1');
 
 select tests.ok('admin : voit tous les profils', (select count(*) from public.profiles) = 3);
-select tests.ok('admin : voit le brouillon', (select count(*) from public.formations) = 4);
+select tests.ok('admin : voit le brouillon', (select count(*) from public.formations) = 17);
 select tests.ok('admin : lit le corrigé', (select count(*) from public.quiz_answer_keys) = 1);
 select tests.ok('admin : NE lit PAS les notes personnelles', (select count(*) from public.lesson_notes) = 0);
 
@@ -250,8 +285,8 @@ select tests.as_user('00000000-0000-0000-0000-0000000000b1');
 
 select tests.ok('accès : has_formation_access vrai après déblocage',
   public.has_formation_access((select id from public.formations where slug = 'bases-ia-commerce')));
-select tests.ok('contenu : 8 leçons de la formation + 2 essais des autres',
-  (select count(*) from public.lesson_contents) = 10);
+select tests.ok('contenu : 8 leçons de la formation + l''essai publié de la formation 9',
+  (select count(*) from public.lesson_contents) = 9);
 select tests.ok('quiz : questions et choix visibles, corrigé toujours caché',
   (select count(*) from public.quiz_questions) = 1
   and (select count(*) from public.quiz_choices) = 1
@@ -278,7 +313,7 @@ reset role;
 set role authenticated;
 select tests.as_user('00000000-0000-0000-0000-0000000000c1');
 select tests.ok('isolation : Tom ne voit pas l''inscription de Léa', (select count(*) from public.enrollments) = 0);
-select tests.ok('isolation : Tom ne voit que les leçons d''essai', (select count(*) from public.lesson_contents) = 3);
+select tests.ok('isolation : Tom ne voit que les leçons d''essai publiées', (select count(*) from public.lesson_contents) = 2);
 select tests.ok('isolation : Tom ne voit pas la question posée sous une leçon verrouillée',
   (select count(*) from public.lesson_questions) = 0);
 select tests.ok('isolation : Tom ne lit pas la note de Léa', (select count(*) from public.lesson_notes) = 0);

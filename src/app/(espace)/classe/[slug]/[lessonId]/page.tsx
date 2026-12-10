@@ -1,40 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Avatar } from "@/components/espace/Avatar";
-import { LessonBadge, ModuleCover, VideoBar } from "@/components/espace/Cahier";
-import { ConfirmButton } from "@/components/espace/ConfirmButton";
+import { VideoBar } from "@/components/espace/Cahier";
 import { Icon } from "@/components/espace/Icon";
 import { Markdown } from "@/components/espace/Markdown";
-import { Progress } from "@/components/espace/Progress";
-import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
-import { TextForm } from "@/components/espace/TextForm";
+import { BTN, BTN2 } from "@/components/espace/styles";
+import { LessonBlocks } from "@/components/lecon/Blocks";
+import { DoneButton } from "@/components/lecon/DoneButton";
+import { LessonNav, NotesPanel, Reveal } from "@/components/lecon/LessonParts";
+import { LessonQuestions } from "@/components/lecon/LessonQuestions";
+import { LessonProvider } from "@/components/lecon/LessonState";
+import { Sommaire, SommaireMobile, type TocData, type TocState } from "@/components/lecon/Sommaire";
+import { VideoPlayer } from "@/components/lecon/VideoPlayer";
 import { requireProfile } from "@/lib/auth";
-import { getLesson, lessonNumbers, moduleNumber, workbookHref, type Formation, type VideoSource } from "@/lib/classroom";
-import { ago, displayName } from "@/lib/community";
-import { cahierCover } from "@/lib/covers";
-import { duration, fileSize, SLUG, UUID } from "@/lib/format";
+import { getLesson, lessonNumbers, lessonsOf, moduleNumber, workbookHref, type LessonResource } from "@/lib/classroom";
+import { euro, fileSize, SLUG, UUID } from "@/lib/format";
+import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import {
-  answerQuestion,
-  askQuestion,
-  deleteAnswer,
-  deleteQuestion,
-  saveNote,
-  setLessonDone,
-  setResolved,
-} from "../../actions";
+import { startCheckout } from "../../actions";
 
 type Params = PageProps<"/classe/[slug]/[lessonId]">;
-
-async function load({ params }: Params) {
-  const profile = await requireProfile();
-  const { slug, lessonId } = await params;
-  if (!SLUG.test(slug) || !UUID.test(lessonId)) notFound();
-  const data = await getLesson(slug, lessonId, profile.id);
-  if (!data) notFound();
-  return { profile, data };
-}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { lessonId } = await params;
@@ -44,458 +29,311 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: data?.title ?? "Leçon" };
 }
 
-export default async function LessonPage(props: Params) {
-  const { profile, data } = await load(props);
-  const { formation: f, lesson, module: mod, moduleIndex, indexInModule, prev, next, done, content } = data;
+export default async function LessonPage({ params, searchParams }: Params) {
+  const profile = await requireProfile();
+  const { slug, lessonId } = await params;
+  if (!SLUG.test(slug) || !UUID.test(lessonId)) notFound();
   const isAdmin = profile.role === "admin";
-  const slug = f.slug;
-  const numbers = lessonNumbers(f);
-  const modNum = moduleNumber(f, moduleIndex);
-  // Après la dernière leçon : la page de fin, si la formation en a une.
-  const nextTarget = next?.id ?? (f.outro ? "bilan" : null);
-  const hasModuleVideo = Boolean(mod.video_title || content?.moduleVideo);
-  const cover = cahierCover(slug);
-  const lessonNo = numbers.get(lesson.id) ?? "";
-  const videoLabel = `Vidéo ${modNum}${mod.video_minutes ? ` · ${mod.video_minutes} min` : ""}`;
-  // Page de module (comme dans le cahier) sur la première leçon d'un module filmé.
-  const moduleCover =
-    content && hasModuleVideo && indexInModule === 0 ? (
-      <ModuleCover
-        number={modNum}
-        title={mod.title}
-        description={mod.description}
-        meta={[
-          `Vidéo ${modNum}${mod.video_minutes ? ` · environ ${mod.video_minutes} minutes` : ""}`,
-          cover?.modules[modNum],
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      >
-        <ModuleVideo label={videoLabel} title={mod.video_title} player={content.moduleVideo} />
-      </ModuleCover>
-    ) : null;
+  // Aperçu « comme un élève » (équipe) : ?eleve=1
+  const asStudent = isAdmin && (await searchParams).eleve === "1";
+  const data = await getLesson(slug, lessonId, profile.id, asStudent);
+  if (!data) notFound();
 
-  const toc = (
-    <Toc formation={f} numbers={numbers} current={lesson.id} completed={data.completed} hasAccess={data.hasAccess} percent={data.percent} />
-  );
+  const { formation: f, lesson, module: mod, moduleIndex, indexInModule, index, prev, next, done, content, draft } = data;
+  const sectioned = f.modules.length > 1;
+  const numbers = lessonNumbers(f);
+  const all = lessonsOf(f);
+  const number = sectioned ? (numbers.get(lesson.id) ?? "") : String(index + 1);
+  const keep = asStudent ? "?eleve=1" : "";
+  const href = (id: string) => `/classe/${slug}/${id}${keep}`;
+  const bilanHref = `/classe/${slug}/bilan`;
+
+  // ---- Sommaire ---------------------------------------------------------
+  const stateOf = (l: (typeof all)[number]): TocState => {
+    if (data.completed.has(l.id)) return "done";
+    if (l.status !== "publiee") return "soon";
+    if (!data.hasAccess && !l.is_preview) return "locked";
+    if (data.opened.has(l.id)) return "started";
+    return "todo";
+  };
+  const toc: TocData = {
+    slug,
+    title: f.title,
+    current: lesson.id,
+    done: all.filter((l) => data.completed.has(l.id)).length,
+    total: all.length,
+    sections: f.modules.map((m, mi) => ({
+      id: m.id,
+      title: `${moduleNumber(f, mi)}. ${m.title}`,
+      lessons: m.lessons.map((l, li) => ({
+        id: l.id,
+        title: l.title,
+        minutes: l.duration_minutes,
+        num: sectioned ? String(li + 1) : String(all.indexOf(l) + 1),
+        state: stateOf(l),
+      })),
+    })),
+  };
+
+  const eyebrow = `Leçon ${number}${lesson.duration_minutes ? ` · ${lesson.duration_minutes} min` : ""}`;
+  const moduleHasVideo = Boolean(mod.video_title);
 
   return (
-    <div>
-      <Link href={`/classe/${slug}`} className={BACK}>
-        <Icon name="left" size={16} />
-        {f.title}
-      </Link>
+    <LessonProvider
+      key={lesson.id}
+      slug={slug}
+      lessonId={lesson.id}
+      initialDone={done}
+      canComplete={Boolean(content) && !draft && !asStudent}
+      prevHref={prev ? href(prev.id) : null}
+      nextHref={next ? href(next.id) : content && !draft ? bilanHref : null}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 min-[900px]:grid-cols-[320px_minmax(0,1fr)] min-[900px]:gap-8">
+        <aside className="sticky top-[92px] hidden max-h-[calc(100dvh-112px)] overflow-y-auto overscroll-contain rounded-[22px] bg-white px-1 py-4 shadow-[0_0_0_1px_#ececf0,0_8px_24px_-12px_rgb(0_0_0/0.08)] min-[900px]:block">
+          <Sommaire data={toc} />
+        </aside>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-        <aside className={`${BOX} sticky top-[148px] hidden max-h-[calc(100dvh-170px)] overflow-y-auto p-5 lg:block`}>{toc}</aside>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          <div className="flex items-center justify-between gap-3 min-[900px]:hidden">
+            <SommaireMobile data={toc} />
+            <Link href={`/classe/${slug}`} className="min-w-0 truncate text-[14px] font-semibold text-blue hover:underline">
+              {f.title}
+            </Link>
+          </div>
 
-        <div className="grid min-w-0 gap-5">
-          <details className={`${BOX} group px-5 py-4 lg:hidden`}>
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[15px] font-semibold">
-              Programme · {data.percent} %
-              <Icon name="down" size={18} className="transition group-open:rotate-180" />
-            </summary>
-            <div className="mt-4">{toc}</div>
-          </details>
+          {isAdmin && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#fff8e7] px-4 py-3 text-[14px] text-[#6b4400] shadow-[inset_0_0_0_1px_#f2e0b0]">
+              <b className="font-semibold">
+                {asStudent ? "Aperçu comme un élève" : draft ? "Brouillon · visible par l’équipe seulement" : "Vue équipe"}
+              </b>
+              <span className="flex flex-wrap gap-3">
+                <Link
+                  href={`/classe/${slug}/${lesson.id}${asStudent ? "" : "?eleve=1"}`}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  {asStudent ? "Revenir à la vue équipe" : "Voir comme un élève"}
+                </Link>
+                <Link href={`/admin/formations/${slug}/lecons/${lesson.id}`} className="font-semibold underline underline-offset-2">
+                  Modifier la leçon
+                </Link>
+              </span>
+            </div>
+          )}
 
-          <article className={`${BOX} rise p-4 sm:p-6`}>
-            {moduleCover && <div className="mb-6">{moduleCover}</div>}
-            <div className="flex items-start justify-between gap-4 px-2 sm:px-0">
+          <Reveal>
+            <header className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <small className="text-[12px] font-semibold tracking-[0.1em] text-blue uppercase">
-                  Module {modNum} · {mod.title}
-                  {lesson.duration_minutes ? ` · ${duration(lesson.duration_minutes)}` : ""}
-                </small>
-                <h1 className="mt-2 flex items-start gap-2.5 text-[clamp(1.4rem,2.6vw,1.75rem)] leading-[1.2] font-semibold tracking-[-0.01em]">
-                  {lessonNo && <LessonBadge n={lessonNo} className="mt-[0.18em]" />}
-                  <span className="sr-only">Leçon {lessonNo} : </span>
-                  <span className="min-w-0">{lesson.title}</span>
+                {sectioned && (
+                  <p className="mb-1 text-[14px] font-medium text-muted">
+                    {moduleNumber(f, moduleIndex)}. {mod.title}
+                  </p>
+                )}
+                <p className="text-[12px] font-semibold tracking-[0.1em] text-blue uppercase">{eyebrow}</p>
+                <h1 className="mt-2 text-[clamp(1.6rem,4.2vw,2rem)] leading-[1.18] font-semibold tracking-[-0.02em] text-ink">
+                  {lesson.title}
                 </h1>
               </div>
-              {content && (
-                <form action={setLessonDone.bind(null, slug, lesson.id, !done, null)}>
-                  <button
-                    type="submit"
-                    aria-pressed={done}
-                    aria-label={done ? "Leçon terminée — décocher" : "Marquer comme terminée"}
-                    title={done ? "Terminée" : "Marquer comme terminée"}
-                    className={`grid size-11 flex-none place-items-center rounded-full transition active:scale-90 ${
-                      done ? "bg-blue text-white shadow-[var(--shadow-blue)]" : "text-faint shadow-[inset_0_0_0_2px_#d2d2d7] hover:text-blue"
-                    }`}
-                  >
-                    <Icon name="check" size={22} />
-                  </button>
-                </form>
-              )}
-            </div>
+              {content && !draft && !asStudent && <DoneButton />}
+            </header>
+          </Reveal>
 
-            {!content ? (
-              <Locked formation={f} preview={data.previewLesson?.id ?? null} />
+          {!content ? (
+            draft ? (
+              <Soon title={lesson.title} />
             ) : (
-              <div className="mt-5 grid gap-6 px-2 sm:px-0">
-                {hasModuleVideo && indexInModule > 0 && (
+              <Locked
+                slug={slug}
+                title={f.title}
+                price={f.price_online_cents}
+                preview={data.previewLesson && data.previewLesson.id !== lesson.id ? href(data.previewLesson.id) : null}
+              />
+            )
+          ) : (
+            <>
+              {content.videoPlanned ? (
+                <Reveal delay={0.05}>
+                  <VideoPlayer
+                    key={lesson.id}
+                    player={content.video}
+                    lessonId={lesson.id}
+                    minutes={lesson.duration_minutes}
+                    startAt={content.videoPosition}
+                    title={lesson.title}
+                    canSave={!draft && !asStudent}
+                  />
+                </Reveal>
+              ) : (
+                moduleHasVideo &&
+                indexInModule > 0 && (
                   <VideoBar
-                    href={`/classe/${slug}/${mod.lessons[0].id}`}
-                    label={videoLabel}
+                    href={href(mod.lessons[0].id)}
+                    label={`Vidéo ${moduleNumber(f, moduleIndex)}${mod.video_minutes ? ` · ${mod.video_minutes} min` : ""}`}
                     title={mod.video_title}
                     hint={`Dans la leçon ${numbers.get(mod.lessons[0].id) ?? ""}`}
                   />
-                )}
+                )
+              )}
 
-                {content.video && (
-                  <video
-                    src={content.video}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    controlsList="nodownload"
-                    className="aspect-video w-full rounded-2xl bg-ink"
-                  />
-                )}
-
-                {content.slideImages.length > 0 && (
-                  <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2" aria-label="Diapositives">
-                    {content.slideImages.map((src, i) => (
-                      // eslint-disable-next-line @next/next/no-img-element -- lien signé temporaire
-                      <img
-                        key={src}
-                        src={src}
-                        alt={`Diapositive ${i + 1}`}
-                        loading="lazy"
-                        className="aspect-video w-[88%] flex-none snap-center rounded-2xl bg-mist object-contain"
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {(content.slidesPdf || content.resources.length > 0) && (
-                  <section>
-                    <h2 className="mb-2.5 text-[17px] font-semibold">Ressources</h2>
-                    <div className="flex flex-wrap gap-2">
-                      {content.slidesPdf && (
-                        <a href={content.slidesPdf} target="_blank" rel="noopener noreferrer" className={`${BTN2} h-10 text-[14px]`}>
-                          <Icon name="file" size={16} />
-                          Les diapositives (PDF)
-                        </a>
-                      )}
-                      {content.resources.map((r) => (
-                        <a key={r.id} href={r.url!} className={`${BTN2} h-10 text-[14px]`}>
-                          <Icon name="download" size={16} />
-                          {r.title}
-                          {r.size_bytes ? <small className="font-normal text-faint">{fileSize(r.size_bytes)}</small> : null}
-                        </a>
+              {content.essentials.length > 0 && (
+                <Reveal delay={0.1}>
+                  <section className="rounded-[20px] bg-[#EEF5FD] p-5 sm:p-6">
+                    <h2 className="text-[19px] font-semibold text-ink">L’essentiel en {content.essentials.length} points</h2>
+                    <ul className="mt-3 grid gap-2.5">
+                      {content.essentials.map((e, i) => (
+                        <li key={i} className="flex items-start gap-3 text-[16px] leading-relaxed text-ink-soft">
+                          <span className="mt-0.5 grid size-6 flex-none place-items-center rounded-full bg-blue text-white">
+                            <Icon name="check" size={14} />
+                          </span>
+                          {e}
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </section>
-                )}
+                </Reveal>
+              )}
 
-                {content.body ? (
+              {draft && !content.body && content.blocks.length === 0 && (
+                <div className="rounded-[20px] bg-mist px-5 py-8 text-center">
+                  <h2 className="text-[17px] font-semibold">Contenu à venir</h2>
+                  <p className="mx-auto mt-1.5 max-w-[30em] text-[15px] text-muted">
+                    Cette leçon est en brouillon : les élèves voient « Bientôt disponible ». Ajoutez son contenu dans le
+                    back-office, puis publiez-la.
+                  </p>
+                </div>
+              )}
+
+              {content.body && (
+                <Reveal delay={0.12}>
                   <Markdown
                     source={content.body}
-                    ctx={{ formationId: f.id, responses: content.responses, workbookHref: workbookHref(f) }}
+                    ctx={{ formationId: f.id, lessonId: lesson.id, responses: content.responses, workbookHref: workbookHref(f) }}
                   />
-                ) : (
-                  !content.video &&
-                  content.slideImages.length === 0 && (
-                    <div className="rounded-2xl bg-mist px-5 py-8 text-center">
-                      <h2 className="text-[17px] font-semibold">Contenu en préparation</h2>
-                      <p className="mx-auto mt-1.5 max-w-[30em] text-[15px] text-muted">
-                        {lesson.summary ??
-                          "Jérémy et Matheis finalisent cette leçon. Elle apparaîtra ici dès qu’elle sera prête."}
-                      </p>
-                    </div>
-                  )
-                )}
+                </Reveal>
+              )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f0f0f3] pt-5">
-                  <span className="text-[14px] text-muted">
-                    {done
-                      ? "Leçon terminée."
-                      : next
-                        ? "Terminé ? La leçon suivante s’ouvre aussitôt."
-                        : "C’est la dernière leçon de la formation."}
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {prev && (
-                      <Link href={`/classe/${slug}/${prev.id}`} className={BTN2}>
-                        <Icon name="left" size={16} />
-                        Précédente
-                      </Link>
-                    )}
-                    {!done ? (
-                      <form action={setLessonDone.bind(null, slug, lesson.id, true, nextTarget)}>
-                        <button type="submit" className={BTN}>
-                          J’ai terminé
-                          <Icon name="arrow" size={16} />
-                        </button>
-                      </form>
-                    ) : next ? (
-                      <Link href={`/classe/${slug}/${next.id}`} className={BTN}>
-                        Leçon suivante
-                        <Icon name="arrow" size={16} />
-                      </Link>
-                    ) : (
-                      f.outro && (
-                        <Link href={`/classe/${slug}/bilan`} className={BTN}>
-                          Voir mon bilan
-                          <Icon name="arrow" size={16} />
-                        </Link>
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </article>
+              {content.blocks.length > 0 && (
+                <Reveal delay={0.15}>
+                  <LessonBlocks
+                    blocks={content.blocks}
+                    target={{ formationId: f.id, lessonId: lesson.id }}
+                    responses={content.responses}
+                  />
+                </Reveal>
+              )}
 
-          {content && (
-            <div className="grid items-start gap-5 xl:grid-cols-2">
-              <section className={`${BOX} p-5`}>
-                <h2 className="mb-1 text-[17px] font-semibold">Mes notes</h2>
-                <p className="mb-3 text-[13px] text-muted">Vos notes restent privées : même l’équipe ne les voit pas.</p>
-                <TextForm
-                  action={saveNote.bind(null, slug, lesson.id)}
-                  name="content"
-                  label="Mes notes"
-                  placeholder="Ce que vous retenez, ce que vous voulez essayer dans votre commerce…"
-                  maxLength={20000}
-                  defaultValue={content.note}
-                  submitLabel="Enregistrer"
-                  pendingLabel="Enregistrement…"
-                  reset={false}
-                  layout="stacked"
-                />
-              </section>
+              {(content.resources.length > 0 || content.slidesPdf) && (
+                <Resources resources={content.resources} slides={content.slidesPdf} />
+              )}
 
-              <section className={`${BOX} p-5`}>
-                <h2 className="mb-3 text-[17px] font-semibold">Questions sur cette leçon</h2>
-                <div className="mb-4 grid gap-4">
-                  {content.questions.length === 0 && (
-                    <p className="text-[14px] text-muted">Pas encore de question. L’équipe répond à chacune.</p>
-                  )}
-                  {content.questions.map((q) => {
-                    const mine = q.author_id === profile.id;
-                    return (
-                      <div key={q.id} className="grid gap-2">
-                        <div className="flex items-start gap-2.5">
-                          <Avatar member={q.author} size="sm" />
-                          <div className="min-w-0 flex-1 rounded-2xl bg-mist px-3.5 py-2.5 text-[15px]">
-                            <div className="flex flex-wrap items-baseline gap-2">
-                              <b className="text-[14px]">{displayName(q.author)}</b>
-                              <time dateTime={q.created_at} className="text-[12px] text-faint">
-                                {ago(q.created_at)}
-                              </time>
-                              {q.is_resolved && <span className={`${PILL} bg-white px-2 py-px text-[11px] text-blue-deep`}>Résolue</span>}
-                            </div>
-                            <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{q.body}</p>
-                          </div>
-                        </div>
-                        {q.answers.map((a) => (
-                          <div key={a.id} className="ml-11 flex items-start gap-2.5">
-                            <Avatar member={a.author} size="sm" />
-                            <div className="min-w-0 flex-1 rounded-2xl bg-blue-soft px-3.5 py-2.5 text-[15px]">
-                              <div className="flex flex-wrap items-baseline gap-2">
-                                <b className="text-[14px]">{displayName(a.author)}</b>
-                                <span className={`${PILL} bg-white/70 px-2 py-px text-[11px] text-blue-deep`}>Équipe</span>
-                                <time dateTime={a.created_at} className="text-[12px] text-faint">
-                                  {ago(a.created_at)}
-                                </time>
-                                {isAdmin && (
-                                  <form action={deleteAnswer.bind(null, slug, lesson.id, a.id)} className="ml-auto">
-                                    <ConfirmButton
-                                      question="Supprimer cette réponse ?"
-                                      label="Supprimer la réponse"
-                                      className="grid size-7 place-items-center rounded-full text-faint hover:bg-white hover:text-ink"
-                                    >
-                                      <Icon name="trash" size={15} />
-                                    </ConfirmButton>
-                                  </form>
-                                )}
-                              </div>
-                              <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{a.body}</p>
-                            </div>
-                          </div>
-                        ))}
-                        {(mine || isAdmin) && (
-                          <div className="ml-11 flex flex-wrap items-center gap-1">
-                            <form action={setResolved.bind(null, slug, lesson.id, q.id, !q.is_resolved)}>
-                              <button type="submit" className="rounded-full px-2.5 py-1 text-[13px] font-semibold text-muted hover:bg-mist hover:text-ink">
-                                {q.is_resolved ? "Rouvrir" : "Marquer résolue"}
-                              </button>
-                            </form>
-                            <form action={deleteQuestion.bind(null, slug, lesson.id, q.id)}>
-                              <ConfirmButton
-                                question="Supprimer cette question et ses réponses ?"
-                                className="rounded-full px-2.5 py-1 text-[13px] font-semibold text-muted hover:bg-mist hover:text-danger"
-                              >
-                                Supprimer
-                              </ConfirmButton>
-                            </form>
-                          </div>
-                        )}
-                        {isAdmin && (
-                          <div className="ml-11">
-                            <TextForm
-                              action={answerQuestion.bind(null, slug, lesson.id, q.id)}
-                              name="body"
-                              label="Répondre à la question"
-                              placeholder="Répondre au nom de l’équipe"
-                              maxLength={8000}
-                              submitLabel="Répondre"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <TextForm
-                  action={askQuestion.bind(null, slug, lesson.id)}
-                  name="body"
-                  label="Votre question"
-                  placeholder="Posez votre question à l’équipe"
-                  maxLength={4000}
-                  submitLabel="Envoyer"
-                />
-              </section>
-            </div>
+              {!asStudent && <NotesPanel key={lesson.id} lessonId={lesson.id} initial={content.note} />}
+            </>
+          )}
+
+          <div className="border-t border-[#ececf0] pt-6">
+            <LessonNav
+              prev={prev ? { href: href(prev.id), title: prev.title } : null}
+              next={
+                next
+                  ? { href: href(next.id), title: next.title }
+                  : content && !draft
+                    ? { href: bilanHref, title: "Formation terminée", label: "Terminer la formation" }
+                    : null
+              }
+            />
+            <p className="mt-3 hidden text-center text-[12px] text-faint min-[900px]:block">
+              Raccourcis : <kbd className="font-sans font-semibold">←</kbd> <kbd className="font-sans font-semibold">→</kbd>{" "}
+              pour changer de leçon, <kbd className="font-sans font-semibold">T</kbd> pour marquer comme terminé.
+            </p>
+          </div>
+
+          {content && !asStudent && (
+            <LessonQuestions slug={slug} lesson={lesson} questions={content.questions} profile={profile} isAdmin={isAdmin} />
           )}
         </div>
       </div>
+    </LessonProvider>
+  );
+}
+
+function Resources({ resources, slides }: { resources: LessonResource[]; slides: string | null }) {
+  const items: LessonResource[] = [
+    ...(slides ? [{ id: "slides", title: "Les diapositives (PDF)", kind: "pdf", size_bytes: null, url: slides, external: false }] : []),
+    ...resources,
+  ];
+  return (
+    <section aria-labelledby="ressources">
+      <h2 id="ressources" className="mb-3 text-[19px] font-semibold text-ink">
+        Ressources
+      </h2>
+      <ul className="grid gap-2">
+        {items.map((r) => (
+          <li key={r.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 pl-4 shadow-[0_0_0_1px_#e5e5ea]">
+            <span className="grid size-10 flex-none place-items-center rounded-xl bg-blue-soft text-blue">
+              <Icon name={r.external ? "link" : "file"} size={18} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-[15px] font-semibold text-ink">{r.title}</b>
+              <span className="block text-[13px] text-muted">
+                {r.external ? "Lien" : r.kind === "pdf" ? "PDF" : "Fichier"}
+                {r.size_bytes ? ` · ${fileSize(r.size_bytes)}` : ""}
+              </span>
+            </span>
+            <a
+              href={r.url}
+              {...(r.external ? { target: "_blank", rel: "noopener noreferrer" } : { download: "" })}
+              className={`${BTN2} h-11 flex-none px-4`}
+            >
+              <Icon name={r.external ? "out" : "download"} size={16} />
+              <span className="max-sm:sr-only">{r.external ? "Ouvrir" : "Télécharger"}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Soon({ title }: { title: string }) {
+  return (
+    <div className="grid justify-items-center gap-3 rounded-[20px] bg-mist px-6 py-12 text-center">
+      <span className="grid size-14 place-items-center rounded-full bg-white text-blue shadow-[0_6px_20px_-8px_rgb(0_0_0/0.25)]">
+        <Icon name="clock" size={24} />
+      </span>
+      <h2 className="text-[20px] font-semibold">Bientôt disponible</h2>
+      <p className="max-w-[32em] text-[15px] text-muted">
+        « {title} » est en préparation. Elle apparaîtra ici dès qu’elle sera prête : votre progression vous attend.
+      </p>
     </div>
   );
 }
 
-function Toc({
-  formation,
-  numbers,
-  current,
-  completed,
-  hasAccess,
-  percent,
-}: {
-  formation: Formation;
-  numbers: Map<string, string>;
-  current: string;
-  completed: Set<string>;
-  hasAccess: boolean;
-  percent: number;
-}) {
+function Locked({ slug, title, price, preview }: { slug: string; title: string; price: number | null; preview: string | null }) {
+  const canBuy = price != null && price > 0 && stripeReady();
   return (
-    <nav aria-label="Programme" className="grid gap-4">
-      <div className="grid gap-2">
-        <h2 className="text-[16px] leading-[1.3] font-semibold">{formation.title}</h2>
-        {hasAccess && <Progress percent={percent} />}
-      </div>
-      {formation.modules.map((m, i) => (
-        <div key={m.id}>
-          <h3 className="mb-1 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-faint">
-            <span>
-              {moduleNumber(formation, i)}. {m.title}
-            </span>
-            {hasAccess && (
-              <span className="tabular-nums">
-                {m.lessons.filter((l) => completed.has(l.id)).length}/{m.lessons.length}
-              </span>
-            )}
-          </h3>
-          <ul className="grid">
-            {m.lessons.map((l) => {
-              const open = hasAccess || l.is_preview;
-              const isCurrent = l.id === current;
-              const done = completed.has(l.id);
-              const cls = `-mx-2 flex items-center gap-2 rounded-xl px-2 py-2 text-[14px] leading-snug ${
-                isCurrent ? "bg-blue-soft font-semibold text-blue-deep" : open ? "hover:bg-mist" : "text-faint"
-              }`;
-              const mark = done ? (
-                <Icon name="check" size={16} className="text-blue" />
-              ) : !open ? (
-                <Icon name="lock" size={15} />
-              ) : null;
-              return (
-                <li key={l.id}>
-                  {open ? (
-                    <Link href={`/classe/${formation.slug}/${l.id}`} aria-current={isCurrent ? "page" : undefined} className={cls}>
-                      <span className="w-7 flex-none text-[12px] text-faint tabular-nums">{numbers.get(l.id)}</span>
-                      <span className="min-w-0 flex-1">{l.title}</span>
-                      {mark}
-                    </Link>
-                  ) : (
-                    <span className={cls}>
-                      <span className="w-7 flex-none text-[12px] text-faint tabular-nums">{numbers.get(l.id)}</span>
-                      <span className="min-w-0 flex-1">{l.title}</span>
-                      {mark}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  );
-}
-
-function Locked({ formation, preview }: { formation: Formation; preview: string | null }) {
-  return (
-    <div className="mt-6 grid justify-items-center gap-3 rounded-2xl bg-mist px-6 py-10 text-center">
+    <div className="grid justify-items-center gap-3 rounded-[20px] bg-mist px-6 py-12 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-white text-ink shadow-[0_6px_20px_-8px_rgb(0_0_0/0.25)]">
         <Icon name="lock" size={24} />
       </span>
-      <h2 className="text-[19px] font-semibold">Cette leçon fait partie de « {formation.title} ».</h2>
+      <h2 className="max-w-[26em] text-[20px] font-semibold">Cette leçon fait partie de « {title} ».</h2>
       <p className="max-w-[34em] text-[15px] text-muted">
-        Le programme reste visible, le contenu s’ouvre avec la formation. L’achat en ligne arrive bientôt ; les ateliers
-        en petit groupe à Sète sont déjà au calendrier.
+        Le programme reste visible ; le contenu s’ouvre avec la formation.{" "}
+        {price == null ? "Le prix sera bientôt annoncé." : `Accès en ligne : ${euro(price)}.`}
       </p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">
+        {canBuy && (
+          <form action={startCheckout.bind(null, slug)}>
+            <button type="submit" className={BTN}>
+              Acheter la formation · {euro(price!)}
+            </button>
+          </form>
+        )}
+        {price == null && <span className={`${BTN2} cursor-default`}>Prix à venir</span>}
         {preview && (
-          <Link href={`/classe/${formation.slug}/${preview}`} className={BTN}>
-            Voir la leçon d’essai
+          <Link href={preview} className={canBuy ? BTN2 : BTN}>
+            Voir la leçon gratuite
           </Link>
         )}
-        <Link href="/calendrier" className={BTN2}>
-          Voir le calendrier
-        </Link>
       </div>
-    </div>
-  );
-}
-
-function ModuleVideo({ label, title, player }: { label: string; title: string | null; player: VideoSource | null }) {
-  if (player) {
-    return player.kind === "iframe" ? (
-      <iframe
-        src={player.src}
-        title={title ?? label}
-        allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-        allowFullScreen
-        referrerPolicy="strict-origin-when-cross-origin"
-        loading="lazy"
-        className="aspect-video w-full rounded-2xl bg-black"
-      />
-    ) : (
-      <video
-        src={player.src}
-        controls
-        playsInline
-        preload="metadata"
-        controlsList="nodownload"
-        className="aspect-video w-full rounded-2xl bg-black"
-      />
-    );
-  }
-  return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]">
-      <span className="grid size-10 flex-none place-items-center rounded-full bg-white/10 text-white">
-        <Icon name="play" size={17} />
-      </span>
-      <span className="grid min-w-0 gap-0.5">
-        <b className="text-[15px] font-semibold text-white">Vidéo bientôt disponible</b>
-        <span className="text-[13px] text-white/65">
-          {title ? `« ${title} » · ` : ""}La fiche ci-dessous suffit pour avancer : la vidéo apparaîtra ici dès qu’elle sera en ligne.
-        </span>
-      </span>
     </div>
   );
 }

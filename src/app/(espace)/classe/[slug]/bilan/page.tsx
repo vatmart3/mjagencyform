@@ -7,10 +7,11 @@ import { Icon } from "@/components/espace/Icon";
 import { Markdown, splitItems } from "@/components/espace/Markdown";
 import { BACK, BOX, BTN, BTN2 } from "@/components/espace/styles";
 import { requireProfile } from "@/lib/auth";
-import { getFormation, workbookHref } from "@/lib/classroom";
+import { getFormation, lessonsOf, workbookHref } from "@/lib/classroom";
 import { cahierCover } from "@/lib/covers";
 import { siteUrl } from "@/lib/env";
-import { SLUG } from "@/lib/format";
+import { duration, SLUG } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Bilan de la formation" };
 
@@ -37,15 +38,27 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
   const { slug } = await params;
   if (!SLUG.test(slug)) notFound();
   const data = await getFormation(slug, profile.id);
-  if (!data || !data.formation.outro) notFound();
+  if (!data) notFound();
   const { formation: f, hasAccess, percent } = data;
   if (!hasAccess) redirect(`/classe/${slug}`);
+  const supabase = await createClient();
+  const { data: nextFormation } = f.next_formation_id
+    ? await supabase
+        .from("formations")
+        .select("slug, title, subtitle, level, duration_minutes")
+        .eq("id", f.next_formation_id)
+        .maybeSingle()
+    : { data: null };
 
   const finished = percent === 100;
   const inviteUrl = `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`;
   const workbook = workbookHref(f);
   const cover = cahierCover(f.slug);
-  const { acquis, nextTitle, cards } = splitOutro(f.outro!);
+  const split = f.outro ? splitOutro(f.outro) : null;
+  const nextTitle = split?.nextTitle ?? null;
+  // La formation conseillée vient du catalogue : on ne la répète pas si le texte de fin la cite aussi.
+  const cards = (split?.cards ?? []).filter((c) => !(nextFormation && /formation suivante/i.test(c[0])));
+  const lessons = lessonsOf(f);
 
   return (
     <div className="grid gap-6">
@@ -69,7 +82,9 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
           )}
           {finished ? (
             <p className="text-[17px] leading-relaxed text-white/75">
-              Vous avez fait tout le parcours. Votre agent est prêt : faites-le vivre avec votre plan sur 30 jours.
+              {cover
+                ? "Vous avez fait tout le parcours. Votre agent est prêt : faites-le vivre avec votre plan sur 30 jours."
+                : "Vous avez fait tout le parcours. Bravo : gardez vos notes et vos réponses, elles restent dans votre espace."}
             </p>
           ) : (
             <div className="grid max-w-sm gap-3">
@@ -99,7 +114,27 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <article className={`${BOX} rise px-6 py-7 sm:px-8 sm:py-8`} style={{ "--i": 1 } as React.CSSProperties}>
-          <Markdown source={acquis} />
+          {split?.acquis.trim() ? (
+            <Markdown source={split.acquis} />
+          ) : (
+            <>
+              <h2 className="text-[22px] font-semibold">Ce que vous avez travaillé</h2>
+              <ul className="mt-4 grid gap-2.5">
+                {lessons.map((l) => (
+                  <li key={l.id} className="flex items-start gap-3 text-[16px] text-ink-soft">
+                    <span
+                      className={`mt-0.5 grid size-6 flex-none place-items-center rounded-full ${
+                        data.completed.has(l.id) ? "bg-blue text-white" : "bg-mist text-faint"
+                      }`}
+                    >
+                      <Icon name="check" size={14} />
+                    </span>
+                    {l.title}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </article>
 
         <aside className="grid gap-4">
@@ -114,7 +149,7 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
             </section>
           )}
           <section className={`${BOX} rise grid gap-2 p-5`} style={{ "--i": 3 } as React.CSSProperties}>
-            <h2 className="text-[17px] font-semibold">Une question sur votre agent ?</h2>
+            <h2 className="text-[17px] font-semibold">{cover ? "Une question sur votre agent ?" : "Une question ?"}</h2>
             <p className="text-[14px] text-muted">Écrivez-nous depuis votre espace MJ FORM.</p>
             <Link href="/" className={`${BTN2} mt-1 w-full`}>
               Écrire à la communauté
@@ -142,6 +177,22 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
         </h2>
 
         <div className="mt-8 grid gap-3 md:grid-cols-3">
+          {nextFormation && (
+            <Link
+              href={`/classe/${nextFormation.slug}`}
+              className={`${GLASS_CARD} group bg-white/[0.2] transition hover:bg-white/[0.26]`}
+            >
+              <span className="text-[11px] font-semibold tracking-[0.12em] text-white/75 uppercase">Formation suivante conseillée</span>
+              <b className="text-[18px] leading-snug font-semibold">{nextFormation.title}</b>
+              {nextFormation.subtitle && <p className="text-[14px] leading-relaxed text-white/85">{nextFormation.subtitle}</p>}
+              <span className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-semibold">
+                {[nextFormation.level, nextFormation.duration_minutes ? duration(nextFormation.duration_minutes) : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+                <Icon name="arrow" size={16} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          )}
           {cards.map((it, i) => {
             const strong = it[0].startsWith("!");
             const eyebrow = strong ? it[0].slice(1) : it[0];

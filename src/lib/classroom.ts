@@ -1,5 +1,6 @@
 import "server-only";
 import { FORMER_MEMBER, membersById, type Member } from "@/lib/community";
+import { readBlocks } from "@/lib/blocks";
 import { createClient } from "@/lib/supabase/server";
 
 /* =====================================================================
@@ -23,6 +24,8 @@ export type LessonItem = {
   has_video: boolean;
   has_slides: boolean;
   is_preview: boolean;
+  /** brouillon : « Bientôt disponible » pour les élèves. */
+  status: "brouillon" | "publiee";
 };
 
 export type ModuleItem = {
@@ -52,19 +55,28 @@ export type Formation = {
   survey_url: string | null;
   workbook_path: string | null;
   outro: string | null;
+  track: Track | null;
+  number: number | null;
+  level: string | null;
+  reflexes: string[];
+  next_formation_id: string | null;
   modules: ModuleItem[];
 };
 
+export type Track = "socle" | "pro" | "perso";
+
 const TREE = `id, slug, title, subtitle, description, cover_path, is_free, price_online_cents, price_onsite_cents,
   duration_minutes, status, position, first_module_number, survey_url, workbook_path, outro,
+  track, number, level, reflexes, next_formation_id,
   modules(id, title, description, position, video_title, video_minutes,
-    lessons(id, module_id, title, summary, position, duration_minutes, has_video, has_slides, is_preview))`;
+    lessons(id, module_id, title, summary, position, duration_minutes, has_video, has_slides, is_preview, status))`;
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
 function sortTree(f: Formation): Formation {
   return {
     ...f,
+    reflexes: f.reflexes ?? [],
     modules: [...(f.modules ?? [])]
       .sort(byPosition)
       .map((m) => ({ ...m, lessons: [...(m.lessons ?? [])].sort(byPosition) })),
@@ -77,10 +89,12 @@ export const lessonsOf = (f: Formation) => f.modules.flatMap((m) => m.lessons);
 export const moduleNumber = (f: Pick<Formation, "first_module_number">, moduleIndex: number) =>
   moduleIndex + (f.first_module_number ?? 1);
 
-/** « 2.3 » : numéro de module, puis rang de la leçon dans le module. */
+/** « 2.3 » : numéro de module, puis rang de la leçon dans le module (« 3 » sans sections). */
 export function lessonNumbers(f: Formation) {
   const map = new Map<string, string>();
-  f.modules.forEach((m, mi) => m.lessons.forEach((l, li) => map.set(l.id, `${moduleNumber(f, mi)}.${li + 1}`)));
+  // Sans sections (un seul module) : 1, 2, 3… ; sinon « 2.3 ».
+  if (f.modules.length === 1) f.modules[0].lessons.forEach((l, li) => map.set(l.id, String(li + 1)));
+  else f.modules.forEach((m, mi) => m.lessons.forEach((l, li) => map.set(l.id, `${moduleNumber(f, mi)}.${li + 1}`)));
   return map;
 }
 
@@ -173,7 +187,7 @@ function summarize(
     percent: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
     nextLesson,
     resumeLesson: lastOpened ?? nextLesson,
-    previewLesson: lessons.find((l) => l.is_preview) ?? null,
+    previewLesson: lessons.find((l) => l.is_preview && l.status === "publiee") ?? null,
     started: lessons.some((l) => touched.has(l.id)),
   };
 }
@@ -233,7 +247,8 @@ export async function getFormation(slug: string, userId: string) {
     nextWorkshopFor(supabase, formation.id),
   ]);
   const completed = new Set(progress.filter((p) => p.completed_at).map((p) => p.lesson_id));
-  return { ...summarize(formation, access, cover, completed, progress), completed, workshop };
+  const opened = new Set(progress.map((p) => p.lesson_id));
+  return { ...summarize(formation, access, cover, completed, progress), completed, opened, workshop };
 }
 
 export type LessonQuestion = {
@@ -246,7 +261,28 @@ export type LessonQuestion = {
   answers: { id: string; author_id: string; body: string; created_at: string; author: Member }[];
 };
 
-export async function getLesson(slug: string, lessonId: string, userId: string) {
+/** Lien de la vidéo : https tel quel, sinon fichier du bucket privé (lien signé). */
+async function videoUrl(supabase: Supabase, source: string | null | undefined) {
+  if (!source) return null;
+  return /^https:\/\//.test(source) ? source : signed(supabase, source);
+}
+
+export type LessonResource = {
+  id: string;
+  title: string;
+  kind: string;
+  size_bytes: number | null;
+  /** Lien signé (fichier) ou lien externe. */
+  url: string;
+  external: boolean;
+};
+
+/**
+ * Une leçon et tout ce qu'il faut pour l'afficher.
+ * `asStudent` : aperçu « comme un élève » pour l'équipe — les brouillons
+ * restent fermés, comme pour un élève qui a la formation.
+ */
+export async function getLesson(slug: string, lessonId: string, userId: string, asStudent = false) {
   const base = await getFormation(slug, userId);
   if (!base) return null;
   const all = lessonsOf(base.formation);
@@ -257,31 +293,49 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
   const mod = base.formation.modules[moduleIndex];
 
   const supabase = await createClient();
-  const { data: canRead } = await supabase.rpc("has_lesson_access", { p_lesson_id: lesson.id });
-  const hasAccess = canRead === true;
+  const [{ data: canRead }, { data: nextFormation }] = await Promise.all([
+    supabase.rpc("has_lesson_access", { p_lesson_id: lesson.id }),
+    base.formation.next_formation_id
+      ? supabase
+          .from("formations")
+          .select("slug, title, subtitle, level, duration_minutes")
+          .eq("id", base.formation.next_formation_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const draft = lesson.status !== "publiee";
+  const hasAccess = canRead === true && !(asStudent && draft);
 
   const common = {
     ...base,
     lesson,
     module: mod,
     moduleIndex,
+    index,
     indexInModule: mod.lessons.findIndex((l) => l.id === lesson.id),
     prev: all[index - 1] ?? null,
     next: all[index + 1] ?? null,
     done: base.completed.has(lesson.id),
+    draft,
     lessonAccess: hasAccess,
+    nextFormation: nextFormation as
+      | { slug: string; title: string; subtitle: string | null; level: string | null; duration_minutes: number | null }
+      | null,
   };
   if (!hasAccess) return { ...common, content: null };
 
   // « Reprendre » mène à la dernière leçon ouverte : on note l'ouverture
-  // (sans toucher à completed_at).
-  const opened = supabase
-    .from("lesson_progress")
-    .upsert(
-      { user_id: userId, lesson_id: lesson.id, updated_at: new Date().toISOString() },
-      { onConflict: "user_id,lesson_id" },
-    )
-    .then(({ error }) => error && console.error("ouverture", error.message));
+  // (sans toucher à completed_at). Pas pendant un aperçu de l'équipe.
+  const markOpened =
+    draft || asStudent
+      ? Promise.resolve()
+      : supabase
+          .from("lesson_progress")
+          .upsert(
+            { user_id: userId, lesson_id: lesson.id, updated_at: new Date().toISOString() },
+            { onConflict: "user_id,lesson_id" },
+          )
+          .then(({ error }) => error && console.error("ouverture", error.message));
 
   const [
     { data: content },
@@ -290,15 +344,16 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
     { data: questions },
     { data: responses },
     { data: moduleVideo },
+    { data: position },
   ] = await Promise.all([
     supabase
       .from("lesson_contents")
-      .select("body, video_path, slides_path, slide_images")
+      .select("body, video_path, slides_path, slide_images, essentials, blocks")
       .eq("lesson_id", lesson.id)
       .maybeSingle(),
     supabase
       .from("lesson_resources")
-      .select("id, title, kind, file_path, size_bytes, position")
+      .select("id, title, kind, file_path, url, size_bytes, position")
       .eq("lesson_id", lesson.id)
       .order("position"),
     supabase.from("lesson_notes").select("content").eq("lesson_id", lesson.id).eq("user_id", userId).maybeSingle(),
@@ -310,22 +365,37 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
       .limit(50),
     supabase.from("exercise_responses").select("key, data").eq("formation_id", base.formation.id).eq("user_id", userId),
     supabase.from("module_videos").select("source").eq("module_id", mod.id).maybeSingle(),
-    opened,
+    supabase
+      .from("lesson_progress")
+      .select("video_position_seconds")
+      .eq("lesson_id", lesson.id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    markOpened,
   ]);
 
-  const c = content as { body: string | null; video_path: string | null; slides_path: string | null; slide_images: string[] } | null;
-  const videoSource = (moduleVideo as { source: string } | null)?.source ?? null;
-  const [video, slidesPdf, slideImages, files, moduleVideoUrl] = await Promise.all([
-    signed(supabase, c?.video_path),
+  const c = content as {
+    body: string | null;
+    video_path: string | null;
+    slides_path: string | null;
+    slide_images: string[];
+    essentials: string[] | null;
+    blocks: unknown;
+  } | null;
+  // Vidéo de la leçon ; à défaut, celle du module sur sa première leçon.
+  const firstOfModule = mod.lessons[0]?.id === lesson.id;
+  const moduleSource = (moduleVideo as { source: string } | null)?.source ?? null;
+  type RawResource = { id: string; title: string; kind: string; file_path: string | null; url: string | null; size_bytes: number | null };
+  const [video, slidesPdf, slideImages, files] = await Promise.all([
+    videoUrl(supabase, c?.video_path || (firstOfModule ? moduleSource : null)),
     signed(supabase, c?.slides_path),
     Promise.all((c?.slide_images ?? []).map((p) => signed(supabase, p))),
     Promise.all(
-      ((resources ?? []) as { id: string; title: string; kind: string; file_path: string; size_bytes: number | null }[]).map(
-        async (r) => ({ ...r, url: await signed(supabase, r.file_path, true) }),
-      ),
+      ((resources ?? []) as RawResource[]).map(async (r): Promise<LessonResource | null> => {
+        const url = r.url ?? (await signed(supabase, r.file_path, true));
+        return url ? { id: r.id, title: r.title, kind: r.kind, size_bytes: r.size_bytes, url, external: Boolean(r.url) } : null;
+      }),
     ),
-    // Vidéo du module : lien https tel quel, sinon fichier du bucket privé (lien signé).
-    videoSource && !/^https:\/\//.test(videoSource) ? signed(supabase, videoSource) : Promise.resolve(videoSource),
   ]);
 
   type RawQuestion = Omit<LessonQuestion, "author" | "answers"> & {
@@ -342,15 +412,19 @@ export async function getLesson(slug: string, lessonId: string, userId: string) 
     ...common,
     content: {
       body: c?.body?.trim() || null,
-      video,
+      video: video ? videoPlayer(video) : null,
+      /** Une vidéo est prévue pour cette leçon (même si l'adresse manque encore). */
+      videoPlanned: Boolean(video || lesson.has_video || (firstOfModule && mod.video_title) || !c?.body?.trim()),
+      videoPosition: (position as { video_position_seconds: number } | null)?.video_position_seconds ?? 0,
+      essentials: (c?.essentials ?? []).filter((e) => e.trim()),
+      blocks: readBlocks(c?.blocks),
       slidesPdf,
       slideImages: slideImages.filter((u): u is string => Boolean(u)),
-      resources: files.filter((r) => r.url),
+      resources: files.filter((r): r is LessonResource => Boolean(r)),
       note: (note as { content: string } | null)?.content ?? "",
       responses: Object.fromEntries(
         ((responses ?? []) as { key: string; data: unknown }[]).map((r) => [r.key, r.data]),
       ) as Record<string, unknown>,
-      moduleVideo: moduleVideoUrl ? videoPlayer(moduleVideoUrl) : null,
       questions: raw.map(
         (q): LessonQuestion => ({
           id: q.id,

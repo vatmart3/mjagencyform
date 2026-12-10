@@ -24,7 +24,7 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
   const { data: f } = await supabase
     .from("formations")
     .select(
-      "id, slug, title, status, price_online_cents, survey_url, workbook_path, first_module_number, modules(id, title, position, video_title, video_minutes, module_videos(source))",
+      "id, slug, title, status, price_online_cents, survey_url, workbook_path, first_module_number, modules(id, title, position, video_title, video_minutes, module_videos(source), lessons(id, title, position, duration_minutes, is_preview, status))",
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -37,6 +37,7 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
     video_title: string | null;
     video_minutes: number | null;
     module_videos: { source: string } | { source: string }[] | null;
+    lessons: { id: string; title: string; position: number; duration_minutes: number | null; is_preview: boolean; status: string }[];
   };
   const modules = ([...((f.modules ?? []) as Mod[])]).sort((a, b) => a.position - b.position);
   const sourceOf = (m: Mod) => (Array.isArray(m.module_videos) ? m.module_videos[0]?.source : m.module_videos?.source) ?? "";
@@ -107,6 +108,50 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
       </section>
 
       <section className={CARD}>
+        <h2 className="text-[1.125rem] font-semibold">Leçons</h2>
+        <p className="mt-1 text-[0.875rem] text-muted">
+          Titre, durée, vidéo, essentiel, blocs interactifs, ressources, accès et publication : tout se règle leçon par leçon.
+        </p>
+        <div className="mt-4 grid gap-5">
+          {modules.map((m, mi) => (
+            <div key={m.id}>
+              {modules.length > 1 && (
+                <h3 className="mb-1 text-[0.8125rem] font-semibold text-ink-soft">
+                  Section {mi + 1} · {m.title}
+                </h3>
+              )}
+              <ol className="divide-y divide-[#f0f0f3]">
+                {[...(m.lessons ?? [])]
+                  .sort((a, b) => a.position - b.position)
+                  .map((l, li) => (
+                    <li key={l.id}>
+                      <Link
+                        href={`/admin/formations/${f.slug}/lecons/${l.id}`}
+                        className="-mx-3 flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-mist"
+                      >
+                        <span className="w-7 shrink-0 text-[0.8125rem] text-faint tabular-nums">
+                          {modules.length > 1 ? `${mi + 1}.${li + 1}` : li + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">{l.title}</span>
+                        {l.is_preview && (
+                          <span className="rounded-full bg-blue-soft px-2 py-0.5 text-[0.75rem] font-semibold text-blue-deep">Gratuite</span>
+                        )}
+                        {l.status === "brouillon" && (
+                          <span className="rounded-full bg-[#fff4e0] px-2 py-0.5 text-[0.75rem] font-semibold text-[#8a5a00]">Brouillon</span>
+                        )}
+                        <span className="w-14 shrink-0 text-right text-[0.8125rem] text-muted tabular-nums">
+                          {l.duration_minutes != null ? `${l.duration_minutes} min` : ""}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className={CARD}>
         <h2 className="text-[1.125rem] font-semibold">Cahier PDF</h2>
         <p className="mt-1 mb-4 text-[0.875rem] text-muted">
           {workbookPresent
@@ -117,7 +162,7 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
       </section>
 
       <section className={CARD}>
-        <h2 className="text-[1.125rem] font-semibold">Vidéos des modules</h2>
+        <h2 className="text-[1.125rem] font-semibold">Vidéos de section (facultatif)</h2>
         <p className="mt-1 text-[0.875rem] text-muted">
           Lien YouTube ou Vimeo (en « non répertorié »), lien direct vers un fichier vidéo, ou chemin dans le stockage privé
           (<code>{f.id}/module-1.mp4</code>, servi par lien signé). Vide = « vidéo bientôt disponible ». L’adresse n’est

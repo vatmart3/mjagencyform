@@ -24,6 +24,8 @@ import { Icon } from "@/components/espace/Icon";
 
 export type LessonContext = {
   formationId: string;
+  /** Leçon affichée : autorise l'enregistrement dans une leçon d'essai. */
+  lessonId?: string | null;
   /** Réponses déjà enregistrées de l'élève, par clé d'exercice. */
   responses: Record<string, unknown>;
   /** Lien de téléchargement du cahier PDF (null s'il n'y en a pas). */
@@ -268,7 +270,7 @@ function widget(spec: string, ctx: LessonContext | undefined, key: string): Reac
   if (!ctx) return null;
   const [name, ...rest] = spec.split(":");
   const arg = rest.join(":");
-  const props = { formationId: ctx.formationId };
+  const props = { formationId: ctx.formationId, lessonId: ctx.lessonId ?? null };
   switch (name) {
     case "quiz":
       return <Quiz key={key} {...props} initial={ctx.responses.quiz} />;
@@ -364,6 +366,7 @@ function render(lines: string[], ctx: LessonContext | undefined, prefix: string)
               <Checklist
                 key={key}
                 formationId={ctx.formationId}
+                lessonId={ctx.lessonId ?? null}
                 initial={ctx.responses[`fini:${id}`]}
                 id={id}
                 title={title || "Fini quand"}
