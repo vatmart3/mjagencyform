@@ -24,6 +24,7 @@ export default async function EspaceLayout({ children }: LayoutProps<"/">) {
     last_initial: profile.last_name ? `${profile.last_name.charAt(0)}.` : "",
     role: profile.role,
     level_rank: mastery?.rank ?? 1,
+    avatar_path: profile.avatar_path,
     email: profile.email,
     referralCode: profile.referral_code,
     inviteUrl: `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`,

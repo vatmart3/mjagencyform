@@ -5,15 +5,26 @@ const SIZES = {
   sm: "size-[34px] text-[12px]",
   md: "size-10 text-[14px]",
   lg: "size-12 text-[16px]",
+  xl: "size-24 text-[30px]",
 } as const;
 
-export type AvatarMember = Pick<Member, "id" | "first_name" | "last_initial" | "role" | "level_rank">;
+export type AvatarMember = Pick<Member, "id" | "first_name" | "last_initial" | "role" | "level_rank"> & {
+  avatar_path?: string | null;
+};
+
+/** Adresse de la photo (route /avatar/<id>, lien signé), ou null : initiales.
+    Le nom du fichier change à chaque envoi, ce qui vide les caches. */
+export function avatarSrc(m: AvatarMember): string | null {
+  if (!m.avatar_path) return null;
+  const file = m.avatar_path.split("/").pop() ?? "";
+  return `/avatar/${m.id}?v=${encodeURIComponent(file)}`;
+}
 
 const initials = (m: AvatarMember) =>
   `${m.first_name.charAt(0)}${m.last_initial.charAt(0)}`.toUpperCase() || "·";
 
 /**
- * Pastille aux initiales. Le badge en bas à droite donne le niveau de
+ * Photo de profil, ou pastille aux initiales. Le badge en bas à droite donne le niveau de
  * maîtrise (chiffre bleu) ou signale l'équipe MJ FORM (« MJ » noir).
  */
 export function Avatar({
@@ -37,14 +48,19 @@ export function Avatar({
         ? "bg-blue-soft text-blue-deep"
         : "bg-[#e9e9ee] text-ink";
   const team = member.role === "admin";
+  const src = avatarSrc(member);
 
   return (
     <span className="relative inline-block flex-none leading-none">
       <span
         aria-hidden="true"
-        className={`grid place-items-center rounded-full font-semibold ${SIZES[size]} ${tone} ${ring ? "shadow-[0_0_0_2px_#fff]" : ""}`}
+        className={`relative grid place-items-center overflow-hidden rounded-full font-semibold ${SIZES[size]} ${tone} ${ring ? "shadow-[0_0_0_2px_#fff]" : ""}`}
       >
         {initials(member)}
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element -- lien signé privé, pas d'optimisation Next
+          <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+        )}
       </span>
       {badge && (team || member.level_rank > 0) && (
         <span

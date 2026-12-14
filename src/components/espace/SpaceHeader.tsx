@@ -166,6 +166,10 @@ function AccountMenu({ me }: { me: Me }) {
             </b>
             <span className="block truncate">{me.email}</span>
           </p>
+          <Link href="/profil" role="menuitem" className={item} onClick={() => setOpen(false)}>
+            Mon profil
+            <Icon name="edit" size={18} className="text-faint" />
+          </Link>
           <div className={`${item} cursor-default hover:bg-transparent`}>
             {isAdmin ? "Équipe MJ FORM" : "Mon niveau"}
             <small className="text-[12px] whitespace-nowrap text-faint">

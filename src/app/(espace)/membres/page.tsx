@@ -58,7 +58,10 @@ export default async function MembresPage({ searchParams }: PageProps<"/membres"
             <IntroForm headline={intro.headline ?? ""} bio={intro.bio ?? ""} />
             <p className="mt-3 text-[12px] text-faint">
               Visible des membres : votre prénom, l’initiale de votre nom, votre métier et ces quelques mots. Jamais
-              votre email.
+              votre email.{" "}
+              <Link href="/profil" className="font-semibold text-blue hover:underline">
+                Ajouter une photo
+              </Link>
             </p>
           </div>
         </details>

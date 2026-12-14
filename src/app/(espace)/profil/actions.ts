@@ -1,0 +1,56 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { ActionState } from "@/lib/action-state";
+import { requireProfile } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+
+/* Profil du membre, toujours à son nom : la RLS ne laisse modifier que
+   son propre profil, et un déclencheur protège rôle, email et code de
+   parrainage. Les photos vont dans avatars/<son id>/… (règle du stockage). */
+
+const identity = z.object({
+  first_name: z.string().trim().min(1, "Indiquez votre prénom.").max(80, "Prénom : 80 caractères maximum."),
+  last_name: z.string().trim().min(1, "Indiquez votre nom.").max(80, "Nom : 80 caractères maximum."),
+  company: z.string().trim().max(160, "Entreprise : 160 caractères maximum."),
+});
+
+export async function updateIdentity(_: ActionState, fd: FormData): Promise<ActionState> {
+  const profile = await requireProfile();
+  const parsed = identity.safeParse({
+    first_name: fd.get("first_name") ?? "",
+    last_name: fd.get("last_name") ?? "",
+    company: fd.get("company") ?? "",
+  });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ ...parsed.data, company: parsed.data.company || null })
+    .eq("id", profile.id);
+  if (error) return { status: "error", message: "Vos informations n’ont pas pu être enregistrées. Réessayez." };
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "Informations enregistrées.", nonce: Date.now() };
+}
+
+/** Enregistre la photo déjà déposée par le navigateur (ou la retire avec null),
+    puis supprime l'ancienne pour ne pas laisser de fichiers orphelins. */
+export async function setAvatar(path: string | null): Promise<{ ok: boolean; message?: string }> {
+  const profile = await requireProfile();
+  const ownFile = new RegExp(`^${profile.id}/[A-Za-z0-9._-]{1,80}$`);
+  if (path !== null && !ownFile.test(path)) return { ok: false, message: "Photo invalide." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", profile.id);
+  if (error) return { ok: false, message: "La photo n’a pas pu être enregistrée. Réessayez." };
+
+  const old = profile.avatar_path;
+  if (old && old !== path && old.startsWith(`${profile.id}/`)) {
+    await supabase.storage.from("avatars").remove([old]);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
