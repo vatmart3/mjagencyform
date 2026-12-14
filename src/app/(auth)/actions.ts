@@ -231,6 +231,59 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
   }
 
   const supabase = await createClient();
+
+  // Inscription directe, sans email de confirmation : tant qu'aucun
+  // service d'envoi (SMTP) n'est branché dans Supabase, l'email ne
+  // partirait qu'à l'équipe. Le serveur crée donc le compte déjà
+  // confirmé (clé secrète), puis ouvre la session tout de suite.
+  const admin = createAdminClient();
+  if (admin) {
+    const { error: createError } = await admin.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        first_name: data.first_name,
+        last_name: data.last_name,
+        company: data.company,
+        referral_code: data.referral_code,
+      },
+    });
+    if (createError) {
+      const exists =
+        createError.code === "email_exists" ||
+        createError.code === "user_already_exists" ||
+        /already/i.test(createError.message);
+      if (exists) {
+        return {
+          status: "error",
+          fieldErrors: { email: "Cette adresse a déjà un compte. Connectez-vous avec votre mot de passe." },
+          values,
+        };
+      }
+      console.error("inscription", createError.code, createError.message);
+      return {
+        status: "error",
+        message: frenchAuthError(createError.code, "L'inscription n'a pas abouti. Réessayez dans un instant."),
+        fieldErrors:
+          createError.code === "weak_password" ? { password: frenchAuthError(createError.code, "") } : undefined,
+        values,
+      };
+    }
+
+    (await cookies()).delete(REFERRAL_COOKIE);
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: data.email,
+      password: data.password,
+    });
+    if (signInError) {
+      console.error("connexion après inscription", signInError.code, signInError.message);
+      redirect("/connexion");
+    }
+    redirect("/");
+  }
+
+  // Sans clé secrète : inscription classique, confirmée par email.
   const { data: result, error } = await supabase.auth.signUp({
     email: data.email,
     password: data.password,
