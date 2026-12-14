@@ -136,7 +136,7 @@ export default async function AProposPage() {
                   En petit groupe{workshop ? ` (${workshop.capacity} personnes maximum)` : ""}, sur votre propre commerce.
                   {workshop ? ` Prochain atelier ${upcoming(workshop.starts_at)}.` : ""}
                 </p>
-                <Link href="/calendrier" className="mt-1 text-[14px] font-semibold text-blue hover:underline">
+                <Link href="/calendrier" className="-mb-2 inline-flex min-h-11 items-center self-start text-[14px] font-semibold text-blue hover:underline">
                   Voir le calendrier
                 </Link>
               </div>
@@ -144,7 +144,7 @@ export default async function AProposPage() {
                 <h3 className="text-[17px] font-semibold text-ink">En ligne, à votre rythme</h3>
                 <b className="text-[22px] font-semibold text-ink">{onlinePrice}</b>
                 <p className="text-[14px]">Leçons, ressources à copier et questions à l’équipe sous chaque leçon.</p>
-                <Link href="/classe" className="mt-1 text-[14px] font-semibold text-blue hover:underline">
+                <Link href="/classe" className="-mb-2 inline-flex min-h-11 items-center self-start text-[14px] font-semibold text-blue hover:underline">
                   Voir la salle de classe
                 </Link>
               </div>

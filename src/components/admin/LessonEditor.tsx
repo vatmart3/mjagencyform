@@ -21,7 +21,7 @@ const CARD = "rounded-[var(--radius-card)] bg-white p-6 shadow-[var(--shadow-sof
 const GHOST =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-semibold text-blue transition hover:bg-blue-soft disabled:opacity-40";
 const ICON_BTN =
-  "grid size-11 place-items-center rounded-full text-ink-soft transition hover:bg-mist hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
+  "shrink-0 grid size-11 place-items-center rounded-full text-ink-soft transition hover:bg-mist hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
 
 export type EditorResource = { id: string; title: string; kind: string; size_bytes: number | null; url: string | null };
 export type EditorLesson = {

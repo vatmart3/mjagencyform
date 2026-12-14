@@ -45,7 +45,7 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
       <div>
         <Link
           href="/"
-          className="mb-2.5 inline-flex items-center gap-1 py-1.5 text-[14px] font-semibold text-blue hover:underline"
+          className="mb-1 -mt-1.5 inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-blue hover:underline"
         >
           <Icon name="left" size={16} />
           Communauté
@@ -134,7 +134,7 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
                           <ConfirmButton
                             question="Supprimer ce commentaire ?"
                             label="Supprimer le commentaire"
-                            className="grid size-7 place-items-center rounded-full text-faint opacity-60 transition group-hover:opacity-100 hover:bg-white hover:text-ink"
+                            className="-m-2 grid size-11 place-items-center rounded-full text-faint opacity-60 transition group-hover:opacity-100 hover:bg-white hover:text-ink"
                           >
                             <Icon name="trash" size={15} />
                           </ConfirmButton>

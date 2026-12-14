@@ -36,6 +36,20 @@
 }
 
 @layer base {
+  /* Filet de sécurité : la page ne défile jamais de côté sur téléphone,
+     même si un contenu imprévu (lien très long…) dépasse. « clip » ne
+     casse pas les éléments « sticky », contrairement à « hidden ». */
+  html,
+  body {
+    overflow-x: clip;
+  }
+  /* Une grille sans colonnes déclarées crée une colonne « auto » qui prend
+     la largeur minimale de son contenu : un titre tronqué (…) ou un mot
+     très long l'élargit et fait déborder la page. On borne cette colonne
+     à la place disponible ; les classes grid-cols-* restent prioritaires. */
+  :where(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
@@ -49,6 +63,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    overflow-wrap: break-word;
   }
   h1, h2, h3 {
     font-family: var(--font-display);

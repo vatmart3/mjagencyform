@@ -19,7 +19,7 @@ export function LoginForm({ suite }: { suite: string }) {
   const [email, setEmail] = useState("");
 
   const pill = (active: boolean) =>
-    `relative z-10 flex-1 rounded-full py-2 text-[0.8125rem] font-semibold transition-colors duration-200 ${
+    `relative z-10 min-h-11 flex-1 rounded-full py-2 text-[0.8125rem] font-semibold transition-colors duration-200 ${
       active ? "text-ink" : "text-muted hover:text-ink"
     }`;
 
@@ -66,7 +66,7 @@ export function LoginForm({ suite }: { suite: string }) {
               required
               error={pwState.fieldErrors?.password}
               aside={
-                <Link href="/mot-de-passe-oublie" className="text-[0.8125rem] text-blue underline-offset-4 hover:underline">
+                <Link href="/mot-de-passe-oublie" className="-my-3 inline-block py-3 text-[0.8125rem] text-blue underline-offset-4 hover:underline">
                   Oublié ?
                 </Link>
               }

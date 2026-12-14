@@ -53,7 +53,7 @@ export function WorkbookUpload({ slug, formationId, present }: { slug: string; f
               setMessage({ ok: res.status === "success", text: res.message ?? "" });
             })
           }
-          className="self-start justify-self-start text-[13px] font-semibold text-muted hover:text-danger"
+          className="-my-3 self-start justify-self-start py-3 text-[13px] font-semibold text-muted hover:text-danger"
         >
           Retirer le cahier
         </button>

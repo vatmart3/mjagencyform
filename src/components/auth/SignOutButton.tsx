@@ -3,9 +3,10 @@ export function SignOutButton({ className = "" }: { className?: string }) {
     <form action="/auth/deconnexion" method="post">
       <button
         type="submit"
-        className={`rounded-full px-4 py-2 text-[0.8125rem] font-medium text-muted transition hover:bg-mist hover:text-ink active:scale-[0.97] ${className}`}
+        className={`inline-flex min-h-11 items-center rounded-full px-3 text-[0.8125rem] font-medium text-muted sm:px-4 transition hover:bg-mist hover:text-ink active:scale-[0.97] ${className}`}
       >
-        Se déconnecter
+        <span className="sm:hidden">Déconnexion</span>
+        <span className="hidden sm:inline">Se déconnecter</span>
       </button>
     </form>
   );

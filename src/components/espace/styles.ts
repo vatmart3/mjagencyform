@@ -6,4 +6,4 @@ export const BTN2 =
   "inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-mist px-5 text-[14px] font-semibold text-ink transition hover:bg-[#ebebef] active:scale-[0.97] disabled:opacity-60";
 export const PILL = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold";
 export const BACK =
-  "mb-2.5 inline-flex items-center gap-1 py-1.5 text-[14px] font-semibold text-blue hover:underline";
+  "mb-1 -mt-1.5 inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-blue hover:underline";

@@ -236,7 +236,7 @@ function Table({ rows, k }: { rows: string[]; k: string }) {
   const body = rows.slice(rows[1] && /^\s*\|?\s*:?-{2,}/.test(rows[1]) ? 2 : 1).map(cells);
   return (
     <div className="-mx-1 overflow-x-auto px-1">
-      <table className={`w-full border-separate border-spacing-0 text-left text-[14px] leading-snug ${head.length > 2 ? "min-w-[520px]" : ""}`}>
+      <table className={`w-full border-separate border-spacing-0 text-left text-[14px] leading-snug hyphens-auto [overflow-wrap:normal] ${head.length > 2 ? "min-w-[520px]" : ""}`}>
         <thead>
           <tr>
             {head.map((h, i) => (

@@ -272,7 +272,7 @@ export function VideoPlayer({
               role="radio"
               aria-checked={speed === s}
               onClick={() => choose(s)}
-              className={`h-9 min-w-[52px] rounded-full px-3 text-[13px] font-semibold tabular-nums transition ${
+              className={`h-11 min-w-[52px] rounded-full px-3 text-[13px] font-semibold tabular-nums transition ${
                 speed === s ? "bg-white text-ink shadow-[0_1px_3px_rgb(0_0_0/0.12)]" : "text-muted hover:text-ink"
               }`}
             >

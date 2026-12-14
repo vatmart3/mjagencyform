@@ -98,7 +98,7 @@ export default async function LessonPage({ params, searchParams }: Params) {
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <div className="flex items-center justify-between gap-3 min-[900px]:hidden">
             <SommaireMobile data={toc} />
-            <Link href="/classe" className="min-w-0 truncate text-[14px] font-semibold text-blue hover:underline">
+            <Link href="/classe" className="-my-3 min-w-0 truncate py-3 text-[14px] font-semibold text-blue hover:underline">
               Salle de classe
             </Link>
           </div>

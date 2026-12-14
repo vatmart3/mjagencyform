@@ -46,7 +46,7 @@ export function Field({ label, error, hint, aside, type = "text", className = ""
             onClick={() => setVisible((v) => !v)}
             aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
             aria-pressed={visible}
-            className="absolute inset-y-0 right-1.5 my-auto grid size-9 place-items-center rounded-full text-faint transition hover:bg-black/5 hover:text-ink"
+            className="absolute inset-y-0 right-0.5 my-auto grid size-11 place-items-center rounded-full text-faint transition hover:bg-black/5 hover:text-ink"
           >
             <EyeIcon open={visible} />
           </button>

@@ -8,7 +8,7 @@ export default function MotDePasseOubliePage() {
   return (
     <>
       <div data-intro>
-        <Link href="/connexion" className="mb-6 inline-flex items-center gap-1.5 text-[0.8125rem] text-muted transition hover:text-ink">
+        <Link href="/connexion" className="-my-3 mb-3 inline-flex min-h-11 items-center gap-1.5 text-[0.8125rem] text-muted transition hover:text-ink">
           <span aria-hidden="true">←</span> Retour à la connexion
         </Link>
         <h1 className="text-[2rem] leading-[1.1] font-semibold text-ink">Mot de passe oublié ?</h1>

@@ -88,7 +88,7 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
               return (
                 <div
                   key={key}
-                  className={`flex min-h-[58px] min-w-0 flex-col gap-1 rounded-xl p-1 sm:min-h-[92px] sm:p-1.5 ${
+                  className={`relative flex min-h-[58px] min-w-0 flex-col gap-1 rounded-xl p-1 sm:min-h-[92px] sm:p-1.5 ${
                     isToday ? "bg-blue-soft" : "bg-[#fafafc]"
                   }`}
                 >
@@ -99,8 +99,14 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
                   >
                     {d}
                   </span>
-                  {events.map((e) => (
-                    <EventChip key={e.key} event={e} href={href(mois, e.key)} selected={e.key === selectedKey} />
+                  {events.map((e, n) => (
+                    <EventChip
+                      key={e.key}
+                      event={e}
+                      href={href(mois, e.key)}
+                      selected={e.key === selectedKey}
+                      stretch={n === 0}
+                    />
                   ))}
                 </div>
               );
@@ -113,7 +119,7 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
               Atelier en présentiel
             </span>
             <span className="inline-flex items-center gap-2">
-              <i className="size-3 rounded-[4px] bg-blue-soft shadow-[inset_0_0_0_1px_var(--color-blue)]" />
+              <i className="size-3 rounded-[4px] bg-blue sm:bg-blue-soft sm:shadow-[inset_0_0_0_1px_var(--color-blue)]" />
               Live en ligne
             </span>
           </div>
@@ -169,7 +175,18 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
   );
 }
 
-function EventChip({ event: e, href, selected }: { event: CalEvent; href: string; selected: boolean }) {
+function EventChip({
+  event: e,
+  href,
+  selected,
+  stretch,
+}: {
+  event: CalEvent;
+  href: string;
+  selected: boolean;
+  /** Sur téléphone, le premier rendez-vous du jour rend toute la case touchable. */
+  stretch: boolean;
+}) {
   const atelier = e.kind === "atelier";
   return (
     <Link
@@ -178,12 +195,15 @@ function EventChip({ event: e, href, selected }: { event: CalEvent; href: string
       title={e.title}
       aria-label={`${e.title}, ${hour(new Date(e.startsAt))}`}
       aria-current={selected ? "true" : undefined}
-      className={`block truncate rounded-md px-1 py-0.5 text-[10px] font-semibold transition sm:px-1.5 sm:text-[12px] ${
-        atelier ? "bg-ink text-white hover:bg-black" : "bg-blue-soft text-blue-deep shadow-[inset_0_0_0_1px_var(--color-blue)]"
-      } ${selected ? "outline-2 outline-offset-1 outline-blue" : ""} ${e.status === "annule" ? "line-through opacity-50" : ""}`}
+      className={`block h-1.5 truncate rounded-full text-[12px] font-semibold transition sm:h-auto sm:rounded-md sm:px-1.5 sm:py-0.5 ${
+        atelier ? "bg-ink text-white hover:bg-black" : "bg-blue sm:bg-blue-soft sm:text-blue-deep sm:shadow-[inset_0_0_0_1px_var(--color-blue)]"
+      } ${selected ? "outline-2 outline-offset-1 outline-blue" : ""} ${e.status === "annule" ? "line-through opacity-50" : ""} ${
+        stretch ? "max-sm:after:absolute max-sm:after:inset-0 max-sm:after:rounded-xl max-sm:after:content-['']" : ""
+      }`}
     >
-      <span className="hidden sm:inline">{hour(new Date(e.startsAt))} · </span>
-      {atelier ? "Atelier" : "Live"}
+      <span className="hidden sm:inline">
+        {hour(new Date(e.startsAt))} · {atelier ? "Atelier" : "Live"}
+      </span>
     </Link>
   );
 }
