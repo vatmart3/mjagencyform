@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/env";
+import { isPwnedPassword, PWNED_MESSAGE } from "@/lib/pwned";
 import { NEXT_COOKIE, REFERRAL_COOKIE, safeNext } from "@/lib/redirect";
 
 export type FormState = {
@@ -208,6 +209,11 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
   }
   const data = parsed.data;
 
+  // Un mot de passe déjà paru dans une fuite est refusé (voir lib/pwned).
+  if (await isPwnedPassword(data.password)) {
+    return { status: "error", fieldErrors: { password: PWNED_MESSAGE }, values };
+  }
+
   // Un code mal recopié est fréquent : mieux vaut le dire tout de suite
   // que de priver le parrain de sa récompense sans que personne le sache.
   if (data.referral_code) {
@@ -358,6 +364,9 @@ export async function updatePassword(_: FormState, formData: FormData): Promise<
     .safeParse({ password: formData.get("password"), confirm: formData.get("confirm") });
 
   if (!parsed.success) return { status: "error", fieldErrors: fieldErrors(parsed.error) };
+  if (await isPwnedPassword(parsed.data.password)) {
+    return { status: "error", fieldErrors: { password: PWNED_MESSAGE } };
+  }
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
