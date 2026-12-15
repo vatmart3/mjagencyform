@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FeedImages } from "@/components/espace/PostImages";
 import { Avatar } from "@/components/espace/Avatar";
 import { Composer } from "@/components/espace/Composer";
 import { Icon } from "@/components/espace/Icon";
@@ -179,7 +180,8 @@ function PostCard({ post, index }: { post: FeedItem; index: number }) {
         )}
       </div>
       <h3 className="mt-3.5 mb-1.5 text-[18px] leading-[1.3] font-semibold">{post.title}</h3>
-      <p className="line-clamp-2 text-[15px] whitespace-pre-line text-ink-soft">{post.body}</p>
+      {post.body && <p className="line-clamp-2 text-[15px] whitespace-pre-line text-ink-soft">{post.body}</p>}
+      <FeedImages paths={post.images} />
       <div className="mt-3.5 flex flex-wrap items-center gap-3.5 text-[14px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <Icon name="bubble" size={18} />

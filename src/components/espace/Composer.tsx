@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Avatar, type AvatarMember } from "@/components/espace/Avatar";
+import { AddImageButton, AttachTray, filesFrom, useImageAttach } from "@/components/espace/ImageAttach";
 import { createPost, type ActionState } from "@/app/(espace)/communaute/actions";
 import { CATEGORIES, type Category } from "@/lib/community-shared";
 
@@ -17,6 +18,8 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
   const [category, setCategory] = useState<Category>("questions");
   const [state, action, pending] = useActionState<ActionState, FormData>(createPost, { status: "idle" });
   const titleRef = useRef<HTMLInputElement>(null);
+  const attach = useImageAttach(me.id);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     if (open) titleRef.current?.focus();
@@ -41,7 +44,33 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
   }
 
   return (
-    <form action={action} className={`${box} grid animate-[pop_.35s_var(--ease-out-expo)] gap-3 p-[18px]`}>
+    <form
+      action={action}
+      onPaste={(e) => {
+        const files = filesFrom(e.clipboardData);
+        if (files.length) {
+          e.preventDefault();
+          void attach.add(files);
+        }
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void attach.add(filesFrom(e.dataTransfer));
+      }}
+      className={`${box} grid animate-[pop_.35s_var(--ease-out-expo)] gap-3 p-[18px] transition-shadow ${
+        dragging ? "shadow-[0_0_0_2px_var(--color-blue),0_8px_24px_-10px_rgb(0_0_0/0.08)]" : ""
+      }`}
+    >
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">Catégorie</legend>
         {cats.map((c) => (
@@ -74,32 +103,43 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
       />
       <textarea
         name="body"
-        required
+        required={attach.items.length === 0}
         maxLength={8000}
         rows={5}
         placeholder={PLACEHOLDER[category]}
         aria-label="Message"
         className="min-h-[120px] resize-y rounded-[14px] bg-mist px-4 py-3.5 text-[16px] leading-normal outline-none focus:bg-white focus:shadow-[0_0_0_2px_var(--color-blue)]"
       />
+      <AttachTray attach={attach} />
       {state.status === "error" && (
         <p role="alert" className="text-[14px] text-danger">
           {state.message}
         </p>
       )}
-      <div className="flex justify-end gap-2.5">
+      <div className="flex items-center justify-end gap-2.5">
+        <AddImageButton
+          attach={attach}
+          className="mr-auto grid size-11 place-items-center rounded-full text-muted transition hover:bg-mist hover:text-ink active:scale-95 disabled:opacity-40 sm:mr-0"
+        />
+        <span className="mr-auto hidden text-[13px] text-faint sm:inline">
+          {dragging ? "Déposez vos images ici" : "Jusqu’à 4 images : bouton, glisser ou coller"}
+        </span>
         <button
           type="button"
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            attach.reset(true);
+            setOpen(false);
+          }}
           className="h-11 rounded-full bg-mist px-[18px] text-[14px] font-semibold transition hover:bg-[#ebebef] active:scale-[0.97]"
         >
           Annuler
         </button>
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || attach.uploading}
           className="h-11 rounded-full bg-blue px-5 text-[14px] font-semibold text-white shadow-[var(--shadow-blue)] transition hover:bg-blue-hover active:scale-[0.97] disabled:opacity-60"
         >
-          {pending ? "Publication…" : "Publier"}
+          {pending ? "Publication…" : attach.uploading ? "Envoi des images…" : "Publier"}
         </button>
       </div>
     </form>

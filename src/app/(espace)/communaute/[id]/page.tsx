@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/espace/Avatar";
 import { ConfirmButton } from "@/components/espace/ConfirmButton";
 import { Icon } from "@/components/espace/Icon";
+import { PostImages } from "@/components/espace/PostImages";
 import { ReplyForm } from "@/components/espace/ReplyForm";
 import { SpaceCard } from "@/components/espace/SpaceCard";
 import { requireProfile } from "@/lib/auth";
@@ -99,9 +100,12 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
           </div>
 
           <h1 className="mt-4 mb-2 text-[clamp(1.35rem,2.4vw,1.6rem)] leading-[1.25] font-semibold">{post.title}</h1>
-          <p className="text-[16px] leading-relaxed whitespace-pre-line text-ink-soft [overflow-wrap:anywhere]">
-            {post.body}
-          </p>
+          {post.body && (
+            <p className="text-[16px] leading-relaxed whitespace-pre-line text-ink-soft [overflow-wrap:anywhere]">
+              {post.body}
+            </p>
+          )}
+          <PostImages paths={post.images} />
 
           <section aria-label="Commentaires" className="mt-6 grid gap-3 border-t border-[#f0f0f3] pt-5">
             {replies.length === 0 && (
@@ -141,7 +145,8 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
                         </form>
                       )}
                     </div>
-                    <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{r.body}</p>
+                    {r.body && <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{r.body}</p>}
+                    <PostImages paths={r.images} variant="reply" />
                   </div>
                 </div>
               );
