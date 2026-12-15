@@ -1,24 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AvatarPicker } from "@/components/espace/AvatarPicker";
-import { Icon } from "@/components/espace/Icon";
-import { IdentityForm } from "@/components/espace/IdentityForm";
-import { IntroForm } from "@/components/espace/IntroForm";
-import { BOX } from "@/components/espace/styles";
+import { ProfileForm } from "@/components/espace/ProfileForm";
+import { BTN_SECONDARY, CARD } from "@/components/espace/profil-ui";
 import { requireProfile } from "@/lib/auth";
 import { getMyIntro } from "@/lib/members";
 
 export const metadata: Metadata = { title: "Mon profil" };
-
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <section className={`${BOX} p-5 sm:p-6`}>
-      <h2 className="text-[17px] font-semibold">{title}</h2>
-      {hint && <p className="mt-1 text-[13px] leading-relaxed text-faint">{hint}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 export default async function ProfilPage() {
   const profile = await requireProfile();
@@ -31,43 +19,46 @@ export default async function ProfilPage() {
     level_rank: 0,
     avatar_path: profile.avatar_path,
   };
+  const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(" ") || "Membre";
 
   return (
-    <div className="mx-auto grid max-w-[720px] gap-5">
-      <header className="mb-1">
-        <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.01em] sm:text-[34px]">Mon profil</h1>
-        <p className="mt-2 text-[15px] leading-relaxed text-muted">
-          Les autres membres voient votre photo, votre prénom, l’initiale de votre nom, votre métier et votre
-          présentation. Jamais votre email ni votre entreprise.
+    <div className="mx-auto grid max-w-[800px] gap-6">
+      <header>
+        <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.01em] sm:text-[32px]">Mon profil</h1>
+        <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
+          Les membres voient votre photo, votre prénom, votre métier et votre présentation. Jamais votre email ni votre
+          entreprise.
         </p>
       </header>
 
-      <Section title="Photo de profil">
-        <AvatarPicker me={me} />
-      </Section>
+      <section aria-label="Photo de profil" className={CARD}>
+        <AvatarPicker me={me} fullName={fullName} headline={intro.headline ?? ""} />
+      </section>
 
-      <Section title="Vos informations">
-        <IdentityForm
-          firstName={profile.first_name}
-          lastName={profile.last_name}
-          company={profile.company ?? ""}
-          email={profile.email}
-        />
-      </Section>
+      <ProfileForm
+        email={profile.email}
+        initial={{
+          first_name: profile.first_name ?? "",
+          last_name: profile.last_name ?? "",
+          company: profile.company ?? "",
+          headline: intro.headline ?? "",
+          bio: intro.bio ?? "",
+        }}
+      />
 
-      <Section title="Votre présentation" hint="Visible dans l’onglet Membres.">
-        <IntroForm headline={intro.headline ?? ""} bio={intro.bio ?? ""} />
-      </Section>
-
-      <Section title="Mot de passe">
-        <Link
-          href="/nouveau-mot-de-passe"
-          className="inline-flex h-11 items-center gap-1.5 rounded-full bg-mist px-5 text-[14px] font-semibold text-ink transition hover:bg-[#ebebef]"
-        >
-          Changer mon mot de passe
-          <Icon name="right" size={16} />
-        </Link>
-      </Section>
+      <section aria-labelledby="securite" className={CARD}>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-5 sm:px-6">
+          <div className="mr-auto min-w-0">
+            <h2 id="securite" className="text-[15px] font-semibold text-ink">
+              Mot de passe
+            </h2>
+            <p className="mt-1 text-[13px] text-muted">Le mot de passe qui protège l’accès à votre espace.</p>
+          </div>
+          <Link href="/nouveau-mot-de-passe" className={BTN_SECONDARY}>
+            Modifier
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

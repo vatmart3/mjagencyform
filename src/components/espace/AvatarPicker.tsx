@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { setAvatar } from "@/app/(espace)/profil/actions";
 import { Avatar, type AvatarMember } from "@/components/espace/Avatar";
-import { BTN, BTN2 } from "@/components/espace/styles";
+import { Icon } from "@/components/espace/Icon";
+import { LINK_BTN } from "@/components/espace/profil-ui";
 import { createClient } from "@/lib/supabase/client";
 
 const SIDE = 512; // photo enregistrée : carré de 512 px, JPEG
@@ -36,7 +37,7 @@ async function toSquareJpeg(file: File): Promise<Blob> {
   }
 }
 
-export function AvatarPicker({ me }: { me: AvatarMember }) {
+export function AvatarPicker({ me, fullName, headline }: { me: AvatarMember; fullName: string; headline: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -107,37 +108,61 @@ export function AvatarPicker({ me }: { me: AvatarMember }) {
   }
 
   const hasPhoto = Boolean(preview || me.avatar_path);
+  const pick = () => input.current?.click();
 
   return (
-    <div className="flex flex-wrap items-center gap-5">
-      <span className="relative">
+    <div className="flex items-center gap-4 p-5 sm:gap-6 sm:p-6">
+      <button
+        type="button"
+        onClick={pick}
+        disabled={busy}
+        aria-label={hasPhoto ? "Changer la photo de profil" : "Ajouter une photo de profil"}
+        className="group relative flex-none rounded-full focus-visible:outline-offset-4"
+      >
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:)
           <img src={preview} alt="" className="size-24 rounded-full object-cover" />
         ) : (
           <Avatar member={me} size="xl" badge={false} />
         )}
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+        >
+          <Icon name="camera" size={24} />
+        </span>
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 -bottom-0.5 grid size-8 place-items-center rounded-full border border-line bg-white text-ink-soft shadow-[0_1px_3px_rgb(0_0_0/0.12)]"
+        >
+          <Icon name="camera" size={16} />
+        </span>
         {busy && (
-          <span className="absolute inset-0 grid place-items-center rounded-full bg-white/70" aria-hidden="true">
+          <span className="absolute inset-0 grid place-items-center rounded-full bg-white/75" aria-hidden="true">
             <span className="size-6 animate-spin rounded-full border-2 border-blue border-t-transparent" />
           </span>
         )}
-      </span>
+      </button>
 
-      <div className="grid gap-2.5">
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={BTN} disabled={busy} onClick={() => input.current?.click()}>
+      <div className="min-w-0">
+        <p className="truncate font-display text-[19px] leading-tight font-semibold sm:text-[21px]">{fullName}</p>
+        <p className="mt-0.5 truncate text-[14px] text-muted">{headline || "Ajoutez votre métier ci-dessous"}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-4 sm:mt-2.5">
+          <button type="button" className={`${LINK_BTN} text-blue hover:text-blue-deep`} disabled={busy} onClick={pick}>
             {hasPhoto ? "Changer la photo" : "Ajouter une photo"}
           </button>
           {hasPhoto && (
-            <button type="button" className={BTN2} disabled={busy} onClick={remove}>
+            <button type="button" className={`${LINK_BTN} text-muted hover:text-danger`} disabled={busy} onClick={remove}>
               Retirer
             </button>
           )}
         </div>
-        <p className="text-[13px] text-faint">JPG, PNG ou photo du téléphone. Elle est recadrée en carré.</p>
-        <p role="status" aria-live="polite" className={`min-h-5 text-[13px] ${msg?.tone === "error" ? "text-danger" : "text-muted"}`}>
-          {busy ? "Envoi en cours…" : msg?.text}
+        <p
+          role="status"
+          aria-live="polite"
+          className={`text-[13px] sm:mt-1 ${msg?.tone === "error" ? "text-danger" : msg ? "text-success" : "text-faint"}`}
+        >
+          {busy ? "Envoi en cours…" : (msg?.text ?? "JPG, PNG ou photo du téléphone, recadrée en carré.")}
         </p>
       </div>
 

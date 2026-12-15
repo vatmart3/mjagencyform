@@ -99,6 +99,12 @@ const PATHS = {
     </>
   ),
   edit: <path d="M4.5 19.5 5.5 15 16 4.5a2.1 2.1 0 0 1 3 3L8.5 18Z" />,
+  camera: (
+    <>
+      <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5Z" />
+      <circle cx="12" cy="12.8" r="3.4" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;
