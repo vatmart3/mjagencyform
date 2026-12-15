@@ -13,6 +13,7 @@ import { getFormation, lessonNumbers, moduleNumber, workbookHref } from "@/lib/c
 import { upcoming } from "@/lib/community";
 import { cahierCover, type CahierCover } from "@/lib/covers";
 import { duration, euro, SLUG } from "@/lib/format";
+import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
 import { startCheckout } from "../actions";
 
@@ -49,7 +50,9 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const lessonCount = data.total;
   const numbers = lessonNumbers(f);
   const workbook = hasAccess ? workbookHref(f) : null;
-  const canBuy = !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && stripeReady();
+  const onSale = await isOnSale(f.id);
+  const canBuy =
+    !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && onSale && stripeReady();
 
   const cover = cahierCover(f.slug);
   const notices = (
@@ -105,7 +108,9 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                 <p className="text-[13px] text-muted">
                   {canBuy
                     ? "Paiement sécurisé par Stripe. L’accès s’ouvre dès le paiement confirmé. Vous avez suivi l’atelier à Sète ? L’équipe vous ouvre l’accès : posez la question dans la communauté."
-                    : "L’achat en ligne ouvre bientôt. En attendant, l’équipe peut vous ouvrir l’accès : posez la question dans la communauté."}
+                    : !onSale
+                      ? "Cette formation est en préparation : l’achat en ligne ouvrira quand toutes ses leçons et ses vidéos seront prêtes."
+                      : "L’achat en ligne ouvre bientôt. En attendant, l’équipe peut vous ouvrir l’accès : posez la question dans la communauté."}
                 </p>
               </>
   );

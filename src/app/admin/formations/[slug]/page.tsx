@@ -101,7 +101,7 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
           </label>
           <p className="text-[0.8125rem] text-muted">
             {stripeReady()
-              ? "Paiement Stripe configuré : le bouton « Acheter en ligne » apparaît dès qu’un prix est fixé."
+              ? "Paiement Stripe configuré : le bouton « Acheter en ligne » apparaît quand un prix est fixé, que toutes les leçons sont publiées et que les vidéos annoncées sont en ligne."
               : "Paiement Stripe pas encore configuré (clés à ajouter dans Vercel) : le prix s’affiche, mais l’achat en ligne reste fermé."}
           </p>
         </AdminForm>

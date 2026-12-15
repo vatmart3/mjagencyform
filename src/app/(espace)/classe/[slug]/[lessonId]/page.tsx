@@ -15,6 +15,7 @@ import { VideoPlayer } from "@/components/lecon/VideoPlayer";
 import { requireProfile } from "@/lib/auth";
 import { getLesson, lessonNumbers, lessonsOf, moduleNumber, workbookHref, type LessonResource } from "@/lib/classroom";
 import { euro, fileSize, SLUG, UUID } from "@/lib/format";
+import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
 import { startCheckout } from "../../actions";
@@ -168,6 +169,7 @@ export default async function LessonPage({ params, searchParams }: Params) {
                 slug={slug}
                 title={f.title}
                 price={f.price_online_cents}
+                onSale={await isOnSale(f.id)}
                 preview={data.previewLesson && data.previewLesson.id !== lesson.id ? href(data.previewLesson.id) : null}
               />
             )
@@ -330,8 +332,20 @@ function Soon({ title }: { title: string }) {
   );
 }
 
-function Locked({ slug, title, price, preview }: { slug: string; title: string; price: number | null; preview: string | null }) {
-  const canBuy = price != null && price > 0 && stripeReady();
+function Locked({
+  slug,
+  title,
+  price,
+  onSale,
+  preview,
+}: {
+  slug: string;
+  title: string;
+  price: number | null;
+  onSale: boolean;
+  preview: string | null;
+}) {
+  const canBuy = price != null && price > 0 && onSale && stripeReady();
   return (
     <div className="grid justify-items-center gap-3 rounded-[20px] bg-mist px-6 py-12 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-white text-ink shadow-[0_6px_20px_-8px_rgb(0_0_0/0.25)]">
@@ -341,6 +355,7 @@ function Locked({ slug, title, price, preview }: { slug: string; title: string; 
       <p className="max-w-[34em] text-[15px] text-muted">
         Le programme reste visible ; le contenu s’ouvre avec la formation.{" "}
         {price == null ? "Le prix sera bientôt annoncé." : `Accès en ligne : ${euro(price)}.`}
+        {price != null && !onSale && " L’achat ouvrira quand toutes les leçons et les vidéos seront prêtes."}
       </p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">
         {canBuy && (

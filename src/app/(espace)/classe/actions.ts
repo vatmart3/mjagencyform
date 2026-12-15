@@ -7,6 +7,7 @@ import type { ActionState } from "@/lib/action-state";
 import { requireProfile } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
 import { SLUG } from "@/lib/format";
+import { isOnSale } from "@/lib/sale";
 import { createCheckoutSession, stripeReady } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -186,6 +187,8 @@ export async function startCheckout(slug: string) {
   if (!f || f.status !== "publiee" || f.is_free || f.price_online_cents == null || f.price_online_cents <= 0) {
     redirect(`/classe/${slug}`);
   }
+  // Pas de vente tant que les leçons et les vidéos annoncées ne sont pas prêtes.
+  if (!(await isOnSale(f.id))) redirect(`/classe/${slug}`);
   const { data: access } = await supabase.rpc("has_formation_access", { p_formation_id: f.id });
   if (access === true) redirect(`/classe/${slug}`);
 
