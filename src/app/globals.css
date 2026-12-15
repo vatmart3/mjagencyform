@@ -54,6 +54,19 @@
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    /* Sur téléphone, la page ne doit pas « bouger » sous le doigt :
+       - pas de zoom au double tap (le pincement reste possible) ;
+       - pas de rebond de la page au-delà du haut ou du bas. */
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  body {
+    overscroll-behavior: none;
+  }
+  /* Bandeaux qui défilent de côté (filtres, tableaux) : arrivé au bout,
+     le geste ne déclenche pas le « retour » du navigateur. */
+  .overflow-x-auto {
+    overscroll-behavior-x: contain;
   }
   body {
     background: #fff;
@@ -114,4 +127,17 @@
 .rise {
   animation: rise 0.7s var(--ease-out-expo) both;
   animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+/* iPhone : Safari zoome sur tout champ écrit en moins de 16 px quand on
+   le touche, et ne dézoome pas ensuite — la page reste agrandie et glisse
+   sous le doigt. Sur écran tactile, les champs passent donc à 16 px.
+   Règle hors couche (@layer) : elle l'emporte sur les classes text-[15px]
+   des composants, sans rien changer sur ordinateur. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
