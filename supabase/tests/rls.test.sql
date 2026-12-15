@@ -460,4 +460,48 @@ select tests.ok('bienvenue : le membre peut retirer la sienne',
   not exists (select 1 from public.posts where author_id = '00000000-0000-0000-0000-0000000000d1'));
 reset role;
 
+-- =====================================================================
+-- PDF JOINTS AUX MESSAGES
+-- =====================================================================
+-- Vrai si la base rejette la ligne (vérification ou contrainte).
+create function tests.rejected(sql text) returns boolean
+language plpgsql as $$
+begin
+  execute sql;
+  return false;
+exception when invalid_parameter_value or check_violation then
+  return true;
+end $$;
+grant execute on function tests.rejected(text) to authenticated;
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+insert into public.posts (author_id, category, title, body, files) values
+  ('00000000-0000-0000-0000-0000000000b1', 'questions', 'Mon devis', '',
+   '[{"path":"00000000-0000-0000-0000-0000000000b1/a1b2c3.pdf","name":"Devis mariage.pdf","size":120000}]');
+select tests.ok('pdf : un message peut ne contenir qu''un PDF',
+  exists (select 1 from public.posts where title = 'Mon devis' and jsonb_array_length(files) = 1));
+select tests.ok('pdf : pas le fichier d''un autre membre',
+  tests.rejected($$insert into public.posts (author_id, category, title, body, files) values
+    ('00000000-0000-0000-0000-0000000000b1', 'questions', 'x', '',
+     '[{"path":"00000000-0000-0000-0000-0000000000a1/a1b2c3.pdf","name":"x.pdf","size":10}]')$$));
+select tests.ok('pdf : pas un autre format',
+  tests.rejected($$insert into public.posts (author_id, category, title, body, files) values
+    ('00000000-0000-0000-0000-0000000000b1', 'questions', 'x', '',
+     '[{"path":"00000000-0000-0000-0000-0000000000b1/a1b2c3.html","name":"x.pdf","size":10}]')$$));
+select tests.ok('pdf : taille plausible exigée',
+  tests.rejected($$insert into public.posts (author_id, category, title, body, files) values
+    ('00000000-0000-0000-0000-0000000000b1', 'questions', 'x', '',
+     '[{"path":"00000000-0000-0000-0000-0000000000b1/a1b2c3.pdf","name":"x.pdf","size":"10"}]')$$));
+select tests.ok('pdf : 3 au plus',
+  tests.rejected($$insert into public.post_replies (post_id, author_id, body, files)
+    select id, '00000000-0000-0000-0000-0000000000b1', '',
+      (select jsonb_agg(jsonb_build_object('path', '00000000-0000-0000-0000-0000000000b1/f' || i || '.pdf',
+                                           'name', 'f.pdf', 'size', 10)) from generate_series(1, 4) i)
+    from public.posts where title = 'Mon devis'$$));
+select tests.ok('pdf : un commentaire vide sans pièce jointe est refusé',
+  tests.rejected($$insert into public.post_replies (post_id, author_id, body)
+    select id, '00000000-0000-0000-0000-0000000000b1', '' from public.posts where title = 'Mon devis'$$));
+reset role;
+
 select 'TOUS LES TESTS PASSENT';

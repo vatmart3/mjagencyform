@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
-import { IMAGE_PATH, MAX_IMAGES } from "@/lib/community-shared";
+import { FILE_PATH, IMAGE_PATH, MAX_FILE_BYTES, MAX_FILES, MAX_IMAGES, type Attachment } from "@/lib/community-shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,7 +37,40 @@ function readImages(formData: FormData, userId: string): { images: string[] } | 
   return { images: paths };
 }
 
-/** Supprime les fichiers d'images, quel que soit leur auteur : appelé
+const attachment = z.object({
+  path: z.string().regex(FILE_PATH),
+  name: z
+    .string()
+    .transform((v) => v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1).max(120)),
+  size: z.number().int().min(1).max(MAX_FILE_BYTES),
+});
+
+/** PDF joints : uniquement des fichiers déjà déposés dans le dossier du membre. */
+function readFiles(formData: FormData, userId: string): { files: Attachment[] } | { error: string } {
+  const raw = formData.getAll("files").map(String);
+  if (raw.length > MAX_FILES) return { error: `${MAX_FILES} PDF au maximum par message.` };
+  const files: Attachment[] = [];
+  for (const r of raw) {
+    let parsed;
+    try {
+      parsed = attachment.safeParse(JSON.parse(r));
+    } catch {
+      parsed = null;
+    }
+    if (!parsed?.success || !parsed.data.path.startsWith(`${userId}/`)) {
+      return { error: "Un PDF joint n’est pas valide. Retirez-le et ajoutez-le de nouveau." };
+    }
+    if (!files.some((f) => f.path === parsed.data.path)) files.push(parsed.data);
+  }
+  return { files };
+}
+
+/** Chemins de stockage de tout ce qui est joint (images et PDF). */
+const storedPaths = (rows: { images?: string[] | null; files?: Attachment[] | null }[]) =>
+  rows.flatMap((r) => [...(r.images ?? []), ...(r.files ?? []).map((f) => f.path)]);
+
+/** Supprime les fichiers joints (images et PDF), quel que soit leur auteur : appelé
     seulement après une suppression autorisée par la RLS. */
 async function removeImages(paths: string[]) {
   if (!paths.length) return;
@@ -60,12 +93,17 @@ export async function createPost(_: ActionState, formData: FormData): Promise<Ac
   const read = readImages(formData, profile.id);
   if ("error" in read) return { status: "error", message: read.error };
   const { images } = read;
-  if (!parsed.data.body && !images.length) return { status: "error", message: "Message : à compléter, ou ajoutez une image." };
+  const readF = readFiles(formData, profile.id);
+  if ("error" in readF) return { status: "error", message: readF.error };
+  const { files } = readF;
+  if (!parsed.data.body && !images.length && !files.length) {
+    return { status: "error", message: "Message : à compléter, ou joignez une image ou un PDF." };
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("posts")
-    .insert({ ...parsed.data, images, author_id: profile.id })
+    .insert({ ...parsed.data, images, files, author_id: profile.id })
     .select("id")
     .single();
   if (error || !data) return { status: "error", message: "La publication n’a pas abouti. Réessayez dans un instant." };
@@ -84,12 +122,17 @@ export async function createReply(postId: string, _: ActionState, formData: Form
   const read = readImages(formData, profile.id);
   if ("error" in read) return { status: "error", message: read.error };
   const { images } = read;
-  if (!parsed.data && !images.length) return { status: "error", message: "Écrivez un commentaire ou ajoutez une image." };
+  const readF = readFiles(formData, profile.id);
+  if ("error" in readF) return { status: "error", message: readF.error };
+  const { files } = readF;
+  if (!parsed.data && !images.length && !files.length) {
+    return { status: "error", message: "Écrivez un commentaire, ou joignez une image ou un PDF." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("post_replies")
-    .insert({ post_id: postId, author_id: profile.id, body: parsed.data, images });
+    .insert({ post_id: postId, author_id: profile.id, body: parsed.data, images, files });
   if (error) return { status: "error", message: "Le commentaire n’a pas été envoyé. Réessayez dans un instant." };
 
   revalidatePath(`/communaute/${postId}`);
@@ -102,12 +145,12 @@ export async function deletePost(postId: string) {
   if (!id.safeParse(postId).success) return;
   const supabase = await createClient();
   const [{ data: post }, { data: replies }] = await Promise.all([
-    supabase.from("posts").select("images").eq("id", postId).maybeSingle(),
-    supabase.from("post_replies").select("images").eq("post_id", postId),
+    supabase.from("posts").select("images, files").eq("id", postId).maybeSingle(),
+    supabase.from("post_replies").select("images, files").eq("post_id", postId),
   ]);
   const { data: deleted } = await supabase.from("posts").delete().eq("id", postId).select("id");
   if (deleted?.length) {
-    await removeImages([...(post?.images ?? []), ...(replies ?? []).flatMap((r) => r.images ?? [])]);
+    await removeImages(storedPaths([...(post ? [post] : []), ...(replies ?? [])]));
   }
   revalidatePath("/");
   redirect("/");
@@ -117,8 +160,8 @@ export async function deleteReply(replyId: string, postId: string) {
   await requireProfile();
   if (!id.safeParse(replyId).success || !id.safeParse(postId).success) return;
   const supabase = await createClient();
-  const { data: deleted } = await supabase.from("post_replies").delete().eq("id", replyId).select("images");
-  if (deleted?.length) await removeImages(deleted.flatMap((r) => r.images ?? []));
+  const { data: deleted } = await supabase.from("post_replies").delete().eq("id", replyId).select("images, files");
+  if (deleted?.length) await removeImages(storedPaths(deleted));
   revalidatePath(`/communaute/${postId}`);
   revalidatePath("/");
 }

@@ -4,6 +4,7 @@ import { FeedImages } from "@/components/espace/PostImages";
 import { Avatar } from "@/components/espace/Avatar";
 import { Composer } from "@/components/espace/Composer";
 import { Icon } from "@/components/espace/Icon";
+import { FeedMedia } from "@/components/espace/PostMedia";
 import { SpaceCard } from "@/components/espace/SpaceCard";
 import { WelcomeCard } from "@/components/espace/WelcomeCard";
 import { Notice } from "@/components/ui/Notice";
@@ -202,6 +203,7 @@ function PostCard({ post, index }: { post: FeedItem; index: number }) {
       <h3 className="mt-3.5 mb-1.5 text-[18px] leading-[1.3] font-semibold">{post.title}</h3>
       {post.body && <p className="line-clamp-2 text-[15px] whitespace-pre-line text-ink-soft">{post.body}</p>}
       <FeedImages paths={post.images} />
+      <FeedMedia text={post.body} hasImages={post.images.length > 0} files={post.files} />
       <div className="mt-3.5 flex flex-wrap items-center gap-3.5 text-[14px] text-muted">
         <span className="inline-flex items-center gap-1.5">
           <Icon name="bubble" size={18} />

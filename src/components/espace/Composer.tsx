@@ -2,9 +2,11 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Avatar, type AvatarMember } from "@/components/espace/Avatar";
+import { AddFileButton, FileTray, pdfsFrom, useFileAttach } from "@/components/espace/FileAttach";
 import { AddImageButton, AttachTray, filesFrom, useImageAttach } from "@/components/espace/ImageAttach";
+import { YouTubeVideo } from "@/components/espace/PostMedia";
 import { createPost, type ActionState } from "@/app/(espace)/communaute/actions";
-import { CATEGORIES, type WritableCategory } from "@/lib/community-shared";
+import { CATEGORIES, youtubeIds, type WritableCategory } from "@/lib/community-shared";
 
 const PLACEHOLDER: Record<WritableCategory, string> = {
   questions: "Votre question, avec un peu de contexte sur votre commerce.",
@@ -19,6 +21,8 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
   const [state, action, pending] = useActionState<ActionState, FormData>(createPost, { status: "idle" });
   const titleRef = useRef<HTMLInputElement>(null);
   const attach = useImageAttach(me.id);
+  const pdfs = useFileAttach(me.id);
+  const [video, setVideo] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -48,9 +52,11 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
       action={action}
       onPaste={(e) => {
         const files = filesFrom(e.clipboardData);
-        if (files.length) {
+        const docs = pdfsFrom(e.clipboardData);
+        if (files.length || docs.length) {
           e.preventDefault();
-          void attach.add(files);
+          if (files.length) void attach.add(files);
+          if (docs.length) void pdfs.add(docs);
         }
       }}
       onDragOver={(e) => {
@@ -65,7 +71,10 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        void attach.add(filesFrom(e.dataTransfer));
+        const files = filesFrom(e.dataTransfer);
+        const docs = pdfsFrom(e.dataTransfer);
+        if (files.length) void attach.add(files);
+        if (docs.length) void pdfs.add(docs);
       }}
       className={`${box} grid animate-[pop_.35s_var(--ease-out-expo)] gap-3 p-[18px] transition-shadow ${
         dragging ? "shadow-[0_0_0_2px_var(--color-blue),0_8px_24px_-10px_rgb(0_0_0/0.08)]" : ""
@@ -103,31 +112,49 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
       />
       <textarea
         name="body"
-        required={attach.items.length === 0}
+        required={attach.items.length === 0 && pdfs.items.length === 0}
         maxLength={8000}
+        onChange={(e) => setVideo(youtubeIds(e.target.value, 1)[0] ?? null)}
         rows={5}
         placeholder={PLACEHOLDER[category]}
         aria-label="Message"
         className="min-h-[120px] resize-y rounded-[14px] bg-mist px-4 py-3.5 text-[16px] leading-normal outline-none focus:bg-white focus:shadow-[0_0_0_2px_var(--color-blue)]"
       />
+      {video && (
+        <div className="grid gap-1.5">
+          <span className="text-[13px] text-muted">Vidéo YouTube détectée, elle s’affichera ainsi :</span>
+          <div className="max-w-[360px]">
+            <YouTubeVideo key={video} id={video} compact />
+          </div>
+        </div>
+      )}
       <AttachTray attach={attach} />
+      <FileTray attach={pdfs} />
       {state.status === "error" && (
         <p role="alert" className="text-[14px] text-danger">
           {state.message}
         </p>
       )}
       <div className="flex items-center justify-end gap-2.5">
-        <AddImageButton
-          attach={attach}
-          className="mr-auto grid size-11 place-items-center rounded-full text-muted transition hover:bg-mist hover:text-ink active:scale-95 disabled:opacity-40 sm:mr-0"
-        />
+        <span className="mr-auto flex items-center sm:mr-0">
+          <AddImageButton
+            attach={attach}
+            className="grid size-11 place-items-center rounded-full text-muted transition hover:bg-mist hover:text-ink active:scale-95 disabled:opacity-40"
+          />
+          <AddFileButton
+            attach={pdfs}
+            className="grid size-11 place-items-center rounded-full text-muted transition hover:bg-mist hover:text-ink active:scale-95 disabled:opacity-40"
+          />
+        </span>
         <span className="mr-auto hidden text-[13px] text-faint sm:inline">
-          {dragging ? "Déposez vos images ici" : "Jusqu’à 4 images : bouton, glisser ou coller"}
+          {dragging ? "Déposez vos images ou PDF ici" : "Images, PDF, ou collez un lien YouTube"}
         </span>
         <button
           type="button"
           onClick={() => {
             attach.reset(true);
+            pdfs.reset(true);
+            setVideo(null);
             setOpen(false);
           }}
           className="h-11 rounded-full bg-mist px-[18px] text-[14px] font-semibold transition hover:bg-[#ebebef] active:scale-[0.97]"
@@ -136,10 +163,10 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
         </button>
         <button
           type="submit"
-          disabled={pending || attach.uploading}
+          disabled={pending || attach.uploading || pdfs.uploading}
           className="h-11 rounded-full bg-blue px-5 text-[14px] font-semibold text-white shadow-[var(--shadow-blue)] transition hover:bg-blue-hover active:scale-[0.97] disabled:opacity-60"
         >
-          {pending ? "Publication…" : attach.uploading ? "Envoi des images…" : "Publier"}
+          {pending ? "Publication…" : attach.uploading ? "Envoi des images…" : pdfs.uploading ? "Envoi du PDF…" : "Publier"}
         </button>
       </div>
     </form>

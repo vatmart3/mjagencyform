@@ -36,6 +36,7 @@ export type Post = {
   title: string;
   body: string;
   images: string[];
+  files: Attachment[];
   is_pinned: boolean;
   member_no: number | null;
   created_at: string;
@@ -62,6 +63,7 @@ export type Reply = {
   author_id: string;
   body: string;
   images: string[];
+  files: Attachment[];
   created_at: string;
 };
 
@@ -86,3 +88,29 @@ export const MAX_IMAGES = 4;
 export const IMAGE_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9_-]{1,64}\.(jpg|png|webp|gif)$/;
 /** Adresse stable d'une image (route /photo, lien signé derrière). */
 export const photoUrl = (path: string) => `/photo?p=${encodeURIComponent(path)}`;
+
+/* ---- PDF joints -------------------------------------------------------- */
+export type Attachment = { path: string; name: string; size: number };
+export const MAX_FILES = 3;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** communaute/<id du membre>/<nom>.pdf : le chemin d'un PDF joint. */
+export const FILE_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9_-]{1,64}\.pdf$/;
+/** Ouvre le PDF (route /fichier, lien signé derrière) ; avec `download`, l'enregistre sous son nom. */
+export const fileUrl = (f: Attachment, download = false) =>
+  `/fichier?p=${encodeURIComponent(f.path)}${download ? `&n=${encodeURIComponent(f.name)}` : ""}`;
+/** « 1,2 Mo », « 340 Ko ». */
+export const fileSize = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`
+    : `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+
+/* ---- Vidéos YouTube ---------------------------------------------------- */
+const YOUTUBE =
+  /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/g;
+/** Les vidéos YouTube citées dans un texte (2 au plus, sans doublon). */
+export function youtubeIds(text: string, max = 2): string[] {
+  const ids = [...text.matchAll(YOUTUBE)].map((m) => m[1]);
+  return [...new Set(ids)].slice(0, max);
+}
+/** Miniature publique de la vidéo (servie par YouTube). */
+export const youtubeThumb = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;

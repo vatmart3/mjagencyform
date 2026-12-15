@@ -44,7 +44,7 @@ export async function getFeed({ category, q }: { category: Category | null; q: s
 
   let query = supabase
     .from("posts")
-    .select("id, author_id, category, title, body, images, is_pinned, member_no, created_at")
+    .select("id, author_id, category, title, body, images, files, is_pinned, member_no, created_at")
     .order("is_pinned", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(60);
@@ -146,14 +146,14 @@ export async function getPost(id: string) {
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("posts")
-    .select("id, author_id, category, title, body, images, is_pinned, member_no, created_at")
+    .select("id, author_id, category, title, body, images, files, is_pinned, member_no, created_at")
     .eq("id", id)
     .maybeSingle();
   if (!post) return null;
 
   const { data: repliesData } = await supabase
     .from("post_replies")
-    .select("id, post_id, author_id, body, images, created_at")
+    .select("id, post_id, author_id, body, images, files, created_at")
     .eq("post_id", id)
     .order("created_at", { ascending: true });
   const replies = (repliesData ?? []) as Reply[];

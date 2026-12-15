@@ -5,7 +5,9 @@ import { Avatar } from "@/components/espace/Avatar";
 import { ConfirmButton } from "@/components/espace/ConfirmButton";
 import { Icon } from "@/components/espace/Icon";
 import { PostImages } from "@/components/espace/PostImages";
+import { PostFiles, PostVideos } from "@/components/espace/PostMedia";
 import { ReplyForm } from "@/components/espace/ReplyForm";
+import { RichText } from "@/components/espace/RichText";
 import { SpaceCard } from "@/components/espace/SpaceCard";
 import { WelcomeSign } from "@/components/espace/WelcomeCard";
 import { requireProfile } from "@/lib/auth";
@@ -105,10 +107,12 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
           <h1 className="mt-4 mb-2 text-[clamp(1.35rem,2.4vw,1.6rem)] leading-[1.25] font-semibold">{post.title}</h1>
           {post.body && (
             <p className="text-[16px] leading-relaxed whitespace-pre-line text-ink-soft [overflow-wrap:anywhere]">
-              {post.body}
+              <RichText text={post.body} />
             </p>
           )}
           <PostImages paths={post.images} />
+          <PostVideos text={post.body} />
+          <PostFiles files={post.files} />
           {arrival && <WelcomeSign arrival={arrival} />}
 
           <section aria-label="Commentaires" className="mt-6 grid gap-3 border-t border-[#f0f0f3] pt-5">
@@ -149,8 +153,14 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
                         </form>
                       )}
                     </div>
-                    {r.body && <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">{r.body}</p>}
+                    {r.body && (
+                      <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">
+                        <RichText text={r.body} />
+                      </p>
+                    )}
                     <PostImages paths={r.images} variant="reply" />
+                    <PostVideos text={r.body} variant="reply" />
+                    <PostFiles files={r.files} variant="reply" />
                   </div>
                 </div>
               );
