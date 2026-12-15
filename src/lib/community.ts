@@ -103,13 +103,13 @@ export async function getArrivals({ me, limit, postId }: { me: string; limit: nu
   const supabase = await createClient();
   let query = supabase
     .from("posts")
-    .select("id, author_id, member_no, created_at")
+    .select("id, author_id, body, member_no, created_at")
     .eq("category", "bienvenue")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (postId) query = query.eq("id", postId);
   const { data } = await query;
-  const posts = (data ?? []) as Pick<Post, "id" | "author_id" | "member_no" | "created_at">[];
+  const posts = (data ?? []) as Pick<Post, "id" | "author_id" | "body" | "member_no" | "created_at">[];
   if (!posts.length) return [];
 
   const ids = posts.map((p) => p.id);
@@ -132,6 +132,7 @@ export async function getArrivals({ me, limit, postId }: { me: string; limit: nu
     postId: p.id,
     author: member(p.author_id),
     memberNo: p.member_no,
+    body: p.body,
     when: ago(p.created_at),
     createdAt: p.created_at,
     replyCount: replies.filter((r) => r.post_id === p.id).length,

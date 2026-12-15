@@ -423,6 +423,10 @@ select tests.ok('bienvenue : une seule par membre, même confirmé deux fois',
   (select count(*) from public.posts where author_id = '00000000-0000-0000-0000-0000000000d2') = 1);
 select tests.ok('bienvenue : les numéros se suivent',
   (select array_agg(member_no order by member_no) from public.posts where category = 'bienvenue') = array[3, 4]);
+select tests.ok('bienvenue : un mot d''accueil au prénom, différent d''une arrivée à l''autre',
+  (select count(distinct replace(body, split_part(title, ' ', 1), '')) = 2
+          and bool_and(body like 'Bienvenue ' || split_part(title, ' ', 1) || '%' and body not like '%{%')
+     from public.posts where category = 'bienvenue'));
 select tests.ok('bienvenue : ni nom complet, ni entreprise, ni email',
   not exists (select 1 from public.posts where category = 'bienvenue' and title || body ~* 'Roux|Fleurs|@'));
 

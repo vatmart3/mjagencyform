@@ -47,6 +47,8 @@ export type Arrival = {
   postId: string;
   author: Member;
   memberNo: number | null;
+  /** Le mot de bienvenue, écrit par la base à l'inscription. */
+  body: string;
   when: string;
   createdAt: string;
   replyCount: number;

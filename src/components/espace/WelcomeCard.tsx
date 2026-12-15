@@ -33,6 +33,9 @@ export function WelcomeCard({ arrivals, more = 0 }: { arrivals: Arrival[]; more?
           </div>
           <WaveButton key={postId} arrival={star} onHello={() => prenom.current?.hello()} wide />
         </div>
+        <p className="mt-3.5 text-[16px] leading-relaxed whitespace-pre-line text-ink-soft [overflow-wrap:anywhere]">
+          {star.body}
+        </p>
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[#f0f0f3] pt-3">
           <Wavers arrival={star} />
           <Link
