@@ -103,6 +103,13 @@ export function SignUpForm({ referral }: { referral: string }) {
           Votre arrivée sera annoncée aux membres avec votre prénom et l&apos;initiale de votre nom. Vous pourrez
           retirer ce message.
         </p>
+        <p className="mt-2 text-center text-[0.8125rem] text-muted">
+          Vos données sont traitées selon notre{" "}
+          <Link href="/confidentialite" className="font-medium text-blue hover:underline">
+            politique de confidentialité
+          </Link>
+          .
+        </p>
       </div>
     </form>
   );

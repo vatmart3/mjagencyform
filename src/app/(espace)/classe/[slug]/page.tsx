@@ -15,7 +15,7 @@ import { cahierCover, type CahierCover } from "@/lib/covers";
 import { duration, euro, SLUG } from "@/lib/format";
 import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
-import { startCheckout } from "../actions";
+import { BuyForm } from "@/components/espace/BuyForm";
 
 export async function generateMetadata({ params }: PageProps<"/classe/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -67,6 +67,11 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                 Le paiement n’a pas pu démarrer. Réessayez dans un instant, ou écrivez-nous depuis la communauté.
               </p>
             )}
+            {sp.achat === "accord" && (
+              <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
+                Pour acheter, cochez la case qui accepte les conditions de vente et demande l’accès immédiat.
+              </p>
+            )}
             {sp.cahier === "indisponible" && (
               <p role="alert" className="rounded-2xl bg-mist px-4 py-3 text-[14px] text-ink-soft">
                 Le cahier PDF n’est pas encore en ligne. L’équipe le dépose très bientôt.
@@ -91,11 +96,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                   />
                 </div>
                 {canBuy && (
-                  <form action={startCheckout.bind(null, f.slug)}>
-                    <button type="submit" className={`${BTN} w-full`}>
-                      Acheter en ligne · {euro(f.price_online_cents!)}
-                    </button>
-                  </form>
+                  <BuyForm slug={f.slug} label={`Acheter en ligne · ${euro(f.price_online_cents!)}`} />
                 )}
                 {data.previewLesson && (
                   <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={`${canBuy ? BTN2 : BTN} w-full`}>

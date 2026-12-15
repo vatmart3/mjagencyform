@@ -3,6 +3,7 @@ import { Logo } from "@/components/brand/Logo";
 import { AuthVisual } from "@/components/auth/AuthVisual";
 import { IntroStagger } from "@/components/auth/IntroStagger";
 import { vitrineUrl } from "@/lib/env";
+import { LEGAL_LINKS } from "@/lib/legal";
 
 /**
  * Écran d'entrée : formulaire épuré à gauche, objet 3D à droite.
@@ -29,8 +30,15 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           {children}
         </IntroStagger>
 
-        <footer className="text-[0.75rem] text-faint">
-          © {new Date().getFullYear()} MJ FORM · MJ LAB / MJAGENCY, Sète
+        <footer className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.75rem] text-faint">
+          <span>© {new Date().getFullYear()} MJ FORM · MJ LAB / MJAGENCY, Sète</span>
+          <nav aria-label="Informations légales" className="-mx-2 flex flex-wrap">
+            {LEGAL_LINKS.map((l) => (
+              <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-full px-2 hover:text-ink">
+                {l.label}
+              </Link>
+            ))}
+          </nav>
         </footer>
       </section>
 

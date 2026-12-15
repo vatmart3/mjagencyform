@@ -65,8 +65,18 @@ marchent même ouverts sur un autre appareil) :
 **Authentication → Emails → SMTP Settings** : ⚠️ l'envoi intégré de
 Supabase n'écrit qu'aux membres de l'équipe du projet, et à quelques emails
 par heure. Pour que de vrais stagiaires reçoivent leurs emails, brancher un
-SMTP — Resend, déjà utilisé par le site MJ AGENCY : hôte `smtp.resend.com`,
-port `465`, utilisateur `resend`, mot de passe = une clé API Resend.
+SMTP, au choix :
+
+- **Resend** (si le domaine `mjagency.eu` est « Verified » sur resend.com/domains) :
+  hôte `smtp.resend.com`, port `465`, utilisateur `resend`, mot de passe = une
+  clé API Resend, expéditeur `formation@mjagency.eu`.
+- **Gmail** (sans domaine) : activer la validation en deux étapes du compte,
+  créer un « mot de passe d'application » (myaccount.google.com/apppasswords),
+  puis hôte `smtp.gmail.com`, port `465`, utilisateur et expéditeur = l'adresse
+  Gmail, mot de passe = le mot de passe d'application (500 emails par jour).
+
+Nom de l'expéditeur : `MJ FORM`. Le mot de passe SMTP se saisit uniquement
+dans Supabase : jamais dans ce dépôt.
 
 ### 4. Variables d'environnement
 

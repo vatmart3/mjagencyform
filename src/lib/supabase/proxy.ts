@@ -9,6 +9,10 @@ const PUBLIC_PATHS = [
   "/inscription",
   "/mot-de-passe-oublie",
   "/auth/confirm",
+  // Pages légales : lisibles avant de créer un compte.
+  "/mentions-legales",
+  "/cgv",
+  "/confidentialite",
 ];
 
 /** Pages qu'un membre déjà connecté n'a plus de raison de voir. */

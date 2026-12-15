@@ -174,9 +174,13 @@ export async function deleteAnswer(slug: string, lessonId: string, answerId: str
 
 /** Achat en ligne : crée l'achat « en attente » puis envoie vers Stripe Checkout.
     L'accès n'est ouvert QUE par le webhook, une fois le paiement confirmé. */
-export async function startCheckout(slug: string) {
+export async function startCheckout(slug: string, fd?: FormData) {
   const profile = await requireProfile();
   if (!SLUG.test(slug) || !stripeReady()) redirect(`/classe/${slug}`);
+  // Case obligatoire : CGV acceptées et accès immédiat demandé, ce qui
+  // vaut renonciation au droit de rétractation (art. L221-28, 13°).
+  if (fd?.get("accord") !== "oui") redirect(`/classe/${slug}?achat=accord`);
+  const consentAt = new Date().toISOString();
 
   const supabase = await createClient();
   const { data: f } = await supabase
@@ -214,6 +218,7 @@ export async function startCheckout(slug: string) {
     email: profile.email,
     successUrl: `${base}/classe/${slug}?achat=merci`,
     cancelUrl: `${base}/classe/${slug}`,
+    consentAt,
   });
   if (!session) redirect(`/classe/${slug}?achat=erreur`);
   await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);

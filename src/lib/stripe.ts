@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { CGV_VERSION } from "@/lib/legal";
 
 /* =====================================================================
    Stripe, sans SDK : deux appels suffisent (créer une session Checkout,
@@ -29,6 +30,8 @@ type CheckoutInput = {
   email: string;
   successUrl: string;
   cancelUrl: string;
+  /** Date de la case « CGV + accès immédiat » cochée avant le paiement. */
+  consentAt: string;
 };
 
 const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
@@ -106,6 +109,14 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
     "metadata[user_id]": input.userId,
     "metadata[formation_id]": input.formationId,
     "payment_intent_data[metadata][purchase_id]": input.purchaseId,
+    // Preuve de l'accord donné avant le paiement, gardée dans le dossier
+    // Stripe du paiement, et rappel sous le bouton « Payer ».
+    "metadata[cgv_version]": CGV_VERSION,
+    "metadata[acces_immediat_renonciation_retractation]": input.consentAt,
+    "payment_intent_data[metadata][cgv_version]": CGV_VERSION,
+    "payment_intent_data[metadata][acces_immediat_renonciation_retractation]": input.consentAt,
+    "custom_text[submit][message]":
+      "Vous avez accepté les conditions générales de vente et demandé l'accès immédiat à la formation : vous renoncez ainsi à votre droit de rétractation.",
   });
   const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",

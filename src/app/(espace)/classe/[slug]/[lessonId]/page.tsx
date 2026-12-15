@@ -18,7 +18,7 @@ import { euro, fileSize, SLUG, UUID } from "@/lib/format";
 import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import { startCheckout } from "../../actions";
+import { BuyForm } from "@/components/espace/BuyForm";
 
 type Params = PageProps<"/classe/[slug]/[lessonId]">;
 
@@ -117,6 +117,11 @@ export default async function LessonPage({ params, searchParams }: Params) {
           {sp.achat === "erreur" && (
             <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
               Le paiement n’a pas pu démarrer. Réessayez dans un instant, ou écrivez-nous depuis la communauté.
+            </p>
+          )}
+          {sp.achat === "accord" && (
+            <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
+              Pour acheter, cochez la case qui accepte les conditions de vente et demande l’accès immédiat.
             </p>
           )}
           {sp.cahier === "indisponible" && (
@@ -359,11 +364,7 @@ function Locked({
       </p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">
         {canBuy && (
-          <form action={startCheckout.bind(null, slug)}>
-            <button type="submit" className={BTN}>
-              Acheter la formation · {euro(price!)}
-            </button>
-          </form>
+          <BuyForm slug={slug} label={`Acheter la formation · ${euro(price!)}`} onMist className="w-full max-w-[400px]" />
         )}
         {price == null && <span className={`${BTN2} cursor-default`}>Prix à venir</span>}
         {preview && (

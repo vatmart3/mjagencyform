@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { SpaceHeader } from "@/components/espace/SpaceHeader";
+import { LEGAL_LINKS } from "@/lib/legal";
 import { requireProfile } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -33,7 +35,17 @@ export default async function EspaceLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="min-h-svh bg-[#f7f7f9]">
       <SpaceHeader me={me} />
-      <main className="mx-auto max-w-[1180px] px-[max(4vw,16px)] pt-7 pb-[110px] md:pb-16">{children}</main>
+      <main className="mx-auto max-w-[1180px] px-[max(4vw,16px)] pt-7 pb-10">{children}</main>
+      <footer className="mx-auto max-w-[1180px] px-[max(4vw,16px)] pb-[110px] md:pb-10">
+        <nav aria-label="Informations légales" className="-mx-3 flex flex-wrap items-center text-[13px]">
+          {LEGAL_LINKS.map((l) => (
+            <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-full px-3 text-muted hover:bg-white hover:text-ink">
+              {l.label}
+            </Link>
+          ))}
+          <span className="px-3 text-faint">© {new Date().getFullYear()} MJ FORM · MJ Agency</span>
+        </nav>
+      </footer>
     </div>
   );
 }
