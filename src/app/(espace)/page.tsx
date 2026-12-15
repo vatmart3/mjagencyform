@@ -5,6 +5,7 @@ import { Avatar } from "@/components/espace/Avatar";
 import { Composer } from "@/components/espace/Composer";
 import { Icon } from "@/components/espace/Icon";
 import { SpaceCard } from "@/components/espace/SpaceCard";
+import { WelcomeCard } from "@/components/espace/WelcomeCard";
 import { Notice } from "@/components/ui/Notice";
 import { requireProfile } from "@/lib/auth";
 import {
@@ -12,6 +13,7 @@ import {
   CATEGORIES,
   cleanSearch,
   displayName,
+  getArrivals,
   getFeed,
   getNextEvent,
   isCategory,
@@ -27,6 +29,7 @@ const FILTERS = [
   ["questions", "Questions"],
   ["reussites", "Réussites"],
   ["annonces", "Annonces"],
+  ["bienvenue", "Nouveaux"],
 ] as const;
 
 export default async function CommunautePage({ searchParams }: PageProps<"/">) {
@@ -36,7 +39,18 @@ export default async function CommunautePage({ searchParams }: PageProps<"/">) {
   const q = cleanSearch(typeof sp.q === "string" ? sp.q : undefined);
   const isAdmin = profile.role === "admin";
 
-  const [{ items, counts }, next] = await Promise.all([getFeed({ category, q }), getNextEvent()]);
+  // Les arrivées : trois dans le fil complet, toutes sous « Nouveaux ».
+  const onlyArrivals = category === "bienvenue";
+  const withArrivals = !q && (!category || onlyArrivals);
+  const [{ items, counts }, next, arrivals] = await Promise.all([
+    getFeed({ category, q }),
+    getNextEvent(),
+    withArrivals ? getArrivals({ me: profile.id, limit: onlyArrivals ? 60 : 3 }) : [],
+  ]);
+  const posts = onlyArrivals && !q ? [] : items;
+  // Leur carte se range à la date de la plus récente, sous les épinglés.
+  const slot = posts.findIndex((p) => !p.is_pinned && p.created_at < (arrivals[0]?.createdAt ?? ""));
+  const at = slot === -1 ? posts.length : slot;
 
   const me = {
     id: profile.id,
@@ -126,10 +140,16 @@ export default async function CommunautePage({ searchParams }: PageProps<"/">) {
         )}
 
         <div className="mt-4 grid gap-3.5">
-          {items.map((p, i) => (
+          {posts.slice(0, at).map((p, i) => (
             <PostCard key={p.id} post={p} index={i} />
           ))}
-          {items.length === 0 && <Empty searching={Boolean(q)} category={category} />}
+          {arrivals.length > 0 && (
+            <WelcomeCard arrivals={arrivals} more={onlyArrivals ? 0 : counts.bienvenue - arrivals.length} />
+          )}
+          {posts.slice(at).map((p, i) => (
+            <PostCard key={p.id} post={p} index={at + i + 1} />
+          ))}
+          {posts.length === 0 && arrivals.length === 0 && <Empty searching={Boolean(q)} category={category} />}
         </div>
       </div>
 
@@ -216,7 +236,9 @@ function Empty({ searching, category }: { searching: boolean; category: string |
           ? "Essayez un autre mot, ou posez directement votre question : l’équipe y répond."
           : category === "reussites"
             ? "Partagez la première réussite : un texte écrit plus vite, une fiche produit, une vente."
-            : "Posez la première question : Jérémy et Matheis répondent à chacune."}
+            : category === "bienvenue"
+              ? "Chaque nouveau membre apparaîtra ici dès son inscription."
+              : "Posez la première question : Jérémy et Matheis répondent à chacune."}
       </p>
     </div>
   );

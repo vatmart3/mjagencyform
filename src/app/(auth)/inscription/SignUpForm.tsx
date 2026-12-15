@@ -99,6 +99,10 @@ export function SignUpForm({ referral }: { referral: string }) {
 
       <div data-intro className="pt-1">
         <SubmitButton pending={pending}>Créer mon espace</SubmitButton>
+        <p className="mt-3 text-center text-[0.8125rem] text-muted">
+          Votre arrivée sera annoncée aux membres avec votre prénom et l&apos;initiale de votre nom. Vous pourrez
+          retirer ce message.
+        </p>
       </div>
     </form>
   );

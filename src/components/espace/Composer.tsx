@@ -4,9 +4,9 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Avatar, type AvatarMember } from "@/components/espace/Avatar";
 import { AddImageButton, AttachTray, filesFrom, useImageAttach } from "@/components/espace/ImageAttach";
 import { createPost, type ActionState } from "@/app/(espace)/communaute/actions";
-import { CATEGORIES, type Category } from "@/lib/community-shared";
+import { CATEGORIES, type WritableCategory } from "@/lib/community-shared";
 
-const PLACEHOLDER: Record<Category, string> = {
+const PLACEHOLDER: Record<WritableCategory, string> = {
   questions: "Votre question, avec un peu de contexte sur votre commerce.",
   reussites: "Ce que vous avez réussi avec l’IA : un texte, un gain de temps, une vente.",
   annonces: "L’annonce à faire passer aux membres.",
@@ -15,7 +15,7 @@ const PLACEHOLDER: Record<Category, string> = {
 /** « Écrire quelque chose… » qui s'ouvre en formulaire de publication. */
 export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }) {
   const [open, setOpen] = useState(false);
-  const [category, setCategory] = useState<Category>("questions");
+  const [category, setCategory] = useState<WritableCategory>("questions");
   const [state, action, pending] = useActionState<ActionState, FormData>(createPost, { status: "idle" });
   const titleRef = useRef<HTMLInputElement>(null);
   const attach = useImageAttach(me.id);
@@ -25,7 +25,7 @@ export function Composer({ me, isAdmin }: { me: AvatarMember; isAdmin: boolean }
     if (open) titleRef.current?.focus();
   }, [open]);
 
-  const cats: Category[] = isAdmin ? ["questions", "reussites", "annonces"] : ["questions", "reussites"];
+  const cats: WritableCategory[] = isAdmin ? ["questions", "reussites", "annonces"] : ["questions", "reussites"];
   const box = "rounded-[22px] bg-white shadow-[0_0_0_1px_#ececf0,0_8px_24px_-10px_rgb(0_0_0/0.08)]";
 
   if (!open) {

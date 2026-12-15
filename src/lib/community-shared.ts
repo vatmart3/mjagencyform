@@ -1,16 +1,19 @@
 /* Types et libellés de la communauté, utilisables côté serveur comme
    dans le navigateur (aucune donnée, aucun accès à la base ici). */
 
-export type Category = "questions" | "reussites" | "annonces";
+export type Category = "questions" | "reussites" | "annonces" | "bienvenue";
+/** Ce qu'un membre peut publier : les arrivées, elles, viennent de la base. */
+export type WritableCategory = Exclude<Category, "bienvenue">;
 
 export const CATEGORIES: Record<Category, string> = {
   questions: "Questions",
   reussites: "Réussites",
   annonces: "Annonces",
+  bienvenue: "Nouveau membre",
 };
 
 export const isCategory = (v: unknown): v is Category =>
-  v === "questions" || v === "reussites" || v === "annonces";
+  v === "questions" || v === "reussites" || v === "annonces" || v === "bienvenue";
 
 export const LEVELS = ["", "Curieux", "Praticien", "Bâtisseur", "Architecte IA"] as const;
 
@@ -22,6 +25,7 @@ export type Member = {
   level_rank: number;
   avatar_path: string | null;
   headline: string | null;
+  bio: string | null;
   last_seen_at: string | null;
 };
 
@@ -33,7 +37,23 @@ export type Post = {
   body: string;
   images: string[];
   is_pinned: boolean;
+  member_no: number | null;
   created_at: string;
+};
+
+/** Une arrivée, prête à afficher (voir WelcomeCard). */
+export type Arrival = {
+  postId: string;
+  author: Member;
+  memberNo: number | null;
+  when: string;
+  createdAt: string;
+  replyCount: number;
+  waveCount: number;
+  /** Les premiers à avoir dit bonjour, hors membre connecté. */
+  wavers: Member[];
+  waved: boolean;
+  mine: boolean;
 };
 
 export type Reply = {
@@ -54,6 +74,7 @@ export const FORMER_MEMBER: Member = {
   level_rank: 0,
   avatar_path: null,
   headline: null,
+  bio: null,
   last_seen_at: null,
 };
 

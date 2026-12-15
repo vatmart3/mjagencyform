@@ -7,8 +7,9 @@ import { Icon } from "@/components/espace/Icon";
 import { PostImages } from "@/components/espace/PostImages";
 import { ReplyForm } from "@/components/espace/ReplyForm";
 import { SpaceCard } from "@/components/espace/SpaceCard";
+import { WelcomeSign } from "@/components/espace/WelcomeCard";
 import { requireProfile } from "@/lib/auth";
-import { ago, CATEGORIES, displayName, getPost } from "@/lib/community";
+import { ago, CATEGORIES, displayName, getArrivals, getPost } from "@/lib/community";
 import { siteUrl } from "@/lib/env";
 import { deletePost, deleteReply, setPinned } from "../actions";
 
@@ -28,6 +29,8 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
   const data = await getPost(id);
   if (!data) notFound();
   const { post, replies } = data;
+  const [arrival] =
+    post.category === "bienvenue" ? await getArrivals({ me: profile.id, limit: 1, postId: post.id }) : [];
 
   const isAdmin = profile.role === "admin";
   const canDeletePost = isAdmin || post.author_id === profile.id;
@@ -106,6 +109,7 @@ export default async function PostPage({ params }: PageProps<"/communaute/[id]">
             </p>
           )}
           <PostImages paths={post.images} />
+          {arrival && <WelcomeSign arrival={arrival} />}
 
           <section aria-label="Commentaires" className="mt-6 grid gap-3 border-t border-[#f0f0f3] pt-5">
             {replies.length === 0 && (

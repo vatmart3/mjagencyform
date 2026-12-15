@@ -402,4 +402,62 @@ select tests.ok('niveau : 1 module validé + 1 atelier suivi = 4 points', (selec
 select tests.ok('niveau : 4 points = Praticien (rang 2)', (select rank from public.my_mastery()) = 2);
 reset role;
 
+-- =====================================================================
+-- ARRIVÉES ANNONCÉES DANS LA COMMUNAUTÉ
+-- =====================================================================
+select tests.ok('bienvenue : rien tant que l''adresse n''est pas confirmée',
+  not exists (select 1 from public.posts where category = 'bienvenue'));
+
+-- Chemin 1 : compte créé déjà confirmé. Chemin 2 : confirmé après coup.
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000d1', 'ines@test.fr',
+   '{"first_name":"Inès","last_name":"Roux","company":"Fleurs du Quai"}', now());
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000d2', 'marc@test.fr', '{"first_name":"Marc","last_name":"Petit"}');
+select tests.ok('bienvenue : publiée dès l''inscription confirmée',
+  (select count(*) from public.posts where category = 'bienvenue') = 1);
+update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000d2';
+update auth.users set email_confirmed_at = null where id = '00000000-0000-0000-0000-0000000000d2';
+update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000d2';
+select tests.ok('bienvenue : une seule par membre, même confirmé deux fois',
+  (select count(*) from public.posts where author_id = '00000000-0000-0000-0000-0000000000d2') = 1);
+select tests.ok('bienvenue : les numéros se suivent',
+  (select array_agg(member_no order by member_no) from public.posts where category = 'bienvenue') = array[3, 4]);
+select tests.ok('bienvenue : ni nom complet, ni entreprise, ni email',
+  not exists (select 1 from public.posts where category = 'bienvenue' and title || body ~* 'Roux|Fleurs|@'));
+
+-- Une annonce qui échoue ne bloque pas l'inscription.
+alter table public.posts add constraint panne check (title not like 'Panne%');
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000d3', 'panne@test.fr', '{"first_name":"Panne","last_name":"X"}', now());
+select tests.ok('bienvenue : une panne n''empêche pas de s''inscrire',
+  exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d3'));
+alter table public.posts drop constraint panne;
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000d1');
+select tests.ok('bienvenue : impossible d''en fabriquer une',
+  tests.refused($$insert into public.posts (author_id, category, title, body)
+    values ('00000000-0000-0000-0000-0000000000d1', 'bienvenue', 'Fausse', 'x')$$));
+update public.posts set title = 'Pirate', member_no = 1 where author_id = '00000000-0000-0000-0000-0000000000d1';
+select tests.ok('bienvenue : texte et numéro figés',
+  (select title = 'Inès rejoint MJ FORM' and member_no = 3 from public.posts
+    where author_id = '00000000-0000-0000-0000-0000000000d1'));
+select tests.ok('bonjour : pas à soi-même',
+  tests.refused($$insert into public.post_waves (post_id, user_id)
+    select id, '00000000-0000-0000-0000-0000000000d1' from public.posts
+     where author_id = '00000000-0000-0000-0000-0000000000d1'$$));
+select tests.ok('bonjour : pas au nom d''un autre',
+  tests.refused($$insert into public.post_waves (post_id, user_id)
+    select id, '00000000-0000-0000-0000-0000000000b1' from public.posts
+     where author_id = '00000000-0000-0000-0000-0000000000d2'$$));
+insert into public.post_waves (post_id, user_id)
+  select id, '00000000-0000-0000-0000-0000000000d1' from public.posts
+   where author_id = '00000000-0000-0000-0000-0000000000d2';
+select tests.ok('bonjour : à un autre membre', (select count(*) from public.post_waves) = 1);
+delete from public.posts where author_id = '00000000-0000-0000-0000-0000000000d1';
+select tests.ok('bienvenue : le membre peut retirer la sienne',
+  not exists (select 1 from public.posts where author_id = '00000000-0000-0000-0000-0000000000d1'));
+reset role;
+
 select 'TOUS LES TESTS PASSENT';

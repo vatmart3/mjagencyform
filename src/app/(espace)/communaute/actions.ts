@@ -123,6 +123,22 @@ export async function deleteReply(replyId: string, postId: string) {
   revalidatePath("/");
 }
 
+/** « Dire bonjour » à un nouveau membre, ou reprendre son bonjour. */
+export async function setWave(postId: string, on: boolean) {
+  const profile = await requireProfile();
+  if (!id.safeParse(postId).success) return;
+  const supabase = await createClient();
+  if (on) {
+    await supabase
+      .from("post_waves")
+      .upsert({ post_id: postId, user_id: profile.id }, { onConflict: "post_id,user_id", ignoreDuplicates: true });
+  } else {
+    await supabase.from("post_waves").delete().eq("post_id", postId).eq("user_id", profile.id);
+  }
+  revalidatePath(`/communaute/${postId}`);
+  revalidatePath("/");
+}
+
 export async function setPinned(postId: string, pinned: boolean) {
   const profile = await requireProfile();
   if (profile.role !== "admin" || !id.safeParse(postId).success) return;

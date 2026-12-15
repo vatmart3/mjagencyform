@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { FORMER_MEMBER, type Category, type Member, type Post, type Reply } from "@/lib/community-shared";
+import { FORMER_MEMBER, type Arrival, type Category, type Member, type Post, type Reply } from "@/lib/community-shared";
 
 export * from "@/lib/community-shared";
 
@@ -10,7 +10,7 @@ export * from "@/lib/community-shared";
    member_cards : prénom, initiale du nom, niveau — jamais d'email.
    ===================================================================== */
 
-const MEMBER_COLUMNS = "id, first_name, last_initial, role, level_rank, avatar_path, headline, last_seen_at";
+const MEMBER_COLUMNS = "id, first_name, last_initial, role, level_rank, avatar_path, headline, bio, last_seen_at";
 
 export const isOnline = (m: Member) =>
   Boolean(m.last_seen_at && Date.now() - new Date(m.last_seen_at).getTime() < 5 * 60_000);
@@ -44,25 +44,28 @@ export async function getFeed({ category, q }: { category: Category | null; q: s
 
   let query = supabase
     .from("posts")
-    .select("id, author_id, category, title, body, images, is_pinned, created_at")
+    .select("id, author_id, category, title, body, images, is_pinned, member_no, created_at")
     .order("is_pinned", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(60);
-  if (category) query = query.eq("category", category);
+  // Les arrivées ont leur propre carte (getArrivals) : même un jour de
+  // forte affluence, elles ne repoussent pas les questions hors du fil.
+  query = category ? query.eq("category", category) : query.neq("category", "bienvenue");
   if (q) query = query.or(`title.ilike.%${q}%,body.ilike.%${q}%`);
 
   const countOf = (c?: Category) => {
     let cq = supabase.from("posts").select("id", { count: "exact", head: true });
-    if (c) cq = cq.eq("category", c);
+    cq = c ? cq.eq("category", c) : cq.neq("category", "bienvenue");
     return cq.then((r) => r.count ?? 0);
   };
 
-  const [{ data: postsData }, total, questions, reussites, annonces] = await Promise.all([
+  const [{ data: postsData }, total, questions, reussites, annonces, bienvenue] = await Promise.all([
     query,
     countOf(),
     countOf("questions"),
     countOf("reussites"),
     countOf("annonces"),
+    countOf("bienvenue"),
   ]);
   const posts = (postsData ?? []) as Post[];
 
@@ -92,14 +95,58 @@ export async function getFeed({ category, q }: { category: Category | null; q: s
     };
   });
 
-  return { items, counts: { tout: total, questions, reussites, annonces } };
+  return { items, counts: { tout: total, questions, reussites, annonces, bienvenue } };
+}
+
+/** Les arrivées, les plus récentes d'abord, avec leurs bonjours. */
+export async function getArrivals({ me, limit, postId }: { me: string; limit: number; postId?: string }): Promise<Arrival[]> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("posts")
+    .select("id, author_id, member_no, created_at")
+    .eq("category", "bienvenue")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (postId) query = query.eq("id", postId);
+  const { data } = await query;
+  const posts = (data ?? []) as Pick<Post, "id" | "author_id" | "member_no" | "created_at">[];
+  if (!posts.length) return [];
+
+  const ids = posts.map((p) => p.id);
+  const [{ data: repliesData }, { data: wavesData }] = await Promise.all([
+    supabase.from("post_replies").select("post_id").in("post_id", ids),
+    supabase
+      .from("post_waves")
+      .select("post_id, user_id")
+      .in("post_id", ids)
+      .order("created_at", { ascending: true }),
+  ]);
+  const replies = (repliesData ?? []) as { post_id: string }[];
+  const waves = (wavesData ?? []) as { post_id: string; user_id: string }[];
+
+  const facesOf = (id: string) => waves.filter((w) => w.post_id === id && w.user_id !== me).slice(0, 5);
+  const members = await membersById(posts.flatMap((p) => [p.author_id, ...facesOf(p.id).map((w) => w.user_id)]));
+  const member = (id: string) => members.get(id) ?? FORMER_MEMBER;
+
+  return posts.map((p) => ({
+    postId: p.id,
+    author: member(p.author_id),
+    memberNo: p.member_no,
+    when: ago(p.created_at),
+    createdAt: p.created_at,
+    replyCount: replies.filter((r) => r.post_id === p.id).length,
+    waveCount: waves.filter((w) => w.post_id === p.id).length,
+    wavers: facesOf(p.id).map((w) => member(w.user_id)),
+    waved: waves.some((w) => w.post_id === p.id && w.user_id === me),
+    mine: p.author_id === me,
+  }));
 }
 
 export async function getPost(id: string) {
   const supabase = await createClient();
   const { data: post } = await supabase
     .from("posts")
-    .select("id, author_id, category, title, body, images, is_pinned, created_at")
+    .select("id, author_id, category, title, body, images, is_pinned, member_no, created_at")
     .eq("id", id)
     .maybeSingle();
   if (!post) return null;
