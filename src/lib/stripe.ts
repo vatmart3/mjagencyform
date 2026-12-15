@@ -23,12 +23,69 @@ type CheckoutInput = {
   purchaseId: string;
   userId: string;
   formationId: string;
+  slug: string;
   title: string;
   amountCents: number;
   email: string;
   successUrl: string;
   cancelUrl: string;
 };
+
+const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
+  try {
+    const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Ligne de commande du paiement. Priorité au prix du catalogue Stripe
+ * (lookup_key `mjform_<slug>_en_ligne`, créé par `npm run stripe:catalogue`),
+ * mais seulement s'il vaut exactement le montant de la base : le client paie
+ * toujours le prix affiché sur le site. Sinon, prix à la volée rattaché au
+ * produit `mjform_<slug>` s'il existe.
+ */
+async function lineItem(key: string, input: CheckoutInput): Promise<Record<string, string>> {
+  const productId = `mjform_${input.slug}`;
+  const lookup = `${productId}_en_ligne`;
+  const [prices, product] = await Promise.all([
+    stripeGet<{ data: { id: string; active: boolean; currency: string; unit_amount: number | null; type: string; product: string }[] }>(
+      key,
+      `prices?active=true&lookup_keys[]=${encodeURIComponent(lookup)}`,
+    ),
+    stripeGet<{ id: string; active: boolean }>(key, `products/${encodeURIComponent(productId)}`),
+  ]);
+  const price = prices?.data[0];
+  if (
+    price &&
+    price.active &&
+    price.type === "one_time" &&
+    price.currency === "eur" &&
+    price.unit_amount === input.amountCents &&
+    price.product === productId
+  ) {
+    return { "line_items[0][price]": price.id };
+  }
+  console.warn(
+    "stripe catalogue",
+    price
+      ? `prix ${lookup} (${price.unit_amount} ${price.currency}) différent de la base (${input.amountCents} eur) : prix à la volée`
+      : `prix ${lookup} introuvable : prix à la volée`,
+  );
+  const base = {
+    "line_items[0][price_data][currency]": "eur",
+    "line_items[0][price_data][unit_amount]": String(input.amountCents),
+  };
+  return product?.active
+    ? { ...base, "line_items[0][price_data][product]": productId }
+    : { ...base, "line_items[0][price_data][product_data][name]": `Formation « ${input.title} »` };
+}
 
 export async function createCheckoutSession(input: CheckoutInput): Promise<{ id: string; url: string } | null> {
   const key = stripeSecretKey();
@@ -41,9 +98,10 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
     customer_email: input.email,
     client_reference_id: input.userId,
     "line_items[0][quantity]": "1",
-    "line_items[0][price_data][currency]": "eur",
-    "line_items[0][price_data][unit_amount]": String(input.amountCents),
-    "line_items[0][price_data][product_data][name]": `Formation « ${input.title} »`,
+    ...(await lineItem(key, input)),
+    // Toujours en euros : pas de conversion automatique dans la devise du
+    // visiteur (« Adaptive Pricing »), le client paie le prix affiché.
+    "adaptive_pricing[enabled]": "false",
     "metadata[purchase_id]": input.purchaseId,
     "metadata[user_id]": input.userId,
     "metadata[formation_id]": input.formationId,

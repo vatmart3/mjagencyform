@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "seed": "tsx scripts/seed.ts",
+    "stripe:catalogue": "tsx scripts/stripe-catalogue.ts",
     "test:db": "bash scripts/test-db.sh"
   },
   "dependencies": {

@@ -208,6 +208,7 @@ export async function startCheckout(slug: string) {
     purchaseId: purchase.id,
     userId: profile.id,
     formationId: f.id,
+    slug,
     title: f.title,
     amountCents: f.price_online_cents,
     email: profile.email,
