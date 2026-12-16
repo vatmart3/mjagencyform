@@ -66,7 +66,7 @@ export function FormationCover({
     <div className={`relative aspect-[16/9] overflow-hidden ${className}`}>
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- lien signé temporaire, pas d'optimisation possible
-        <img src={url} alt="" className="size-full object-cover" />
+        <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
         <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true" className="size-full">
           <rect width="320" height="180" fill={bg} />

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { saveExercise } from "@/app/(espace)/classe/exercices";
+import { recall, remember } from "@/lib/recent-saves";
 import { Icon } from "@/components/espace/Icon";
 import {
   FICHE,
@@ -25,7 +26,8 @@ export type SaveState = "idle" | "saving" | "saved" | "error";
 
 export function useAutosave<T>(target: Target, key: string, initial: T, delay = 700) {
   const { formationId, lessonId } = target;
-  const [value, setValue] = useState<T>(initial);
+  const memo = `exercice:${formationId}:${key}`;
+  const [value, setValue] = useState<T>(() => recall(memo, initial));
   const [state, setState] = useState<SaveState>("idle");
   const latest = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,12 +58,13 @@ export function useAutosave<T>(target: Target, key: string, initial: T, delay = 
     (next: T | ((prev: T) => T), immediate = false) => {
       const v = typeof next === "function" ? (next as (prev: T) => T)(latest.current) : next;
       latest.current = v;
+      remember(memo, v);
       setValue(v);
       if (timer.current) clearTimeout(timer.current);
       setState("saving");
       timer.current = setTimeout(flush, immediate ? 0 : delay);
     },
-    [delay, flush],
+    [delay, flush, memo],
   );
 
   // En quittant la page avant la fin du délai, on enregistre tout de suite ;

@@ -44,9 +44,14 @@ export function createStage(canvas: HTMLCanvasElement) {
     underlineThickness: 50,
   } as unknown as ConstructorParameters<typeof Font>[0]);
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
-  gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // Téléphone : 1,5 pixel par point suffit à des lettres nettes sur fond
+  // sombre, et coûte presque deux fois moins qu'un rendu en 2×.
+  gl.setPixelRatio(Math.min(devicePixelRatio, matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = THREE.VSMShadowMap;
+  // L'ombre n'est recalculée que si les lettres ou le point bougent ;
+  // quand seule la caméra suit le curseur, l'ombre d'avant reste juste.
+  gl.shadowMap.autoUpdate = false;
   gl.toneMapping = THREE.NeutralToneMapping;
   gl.toneMappingExposure = 1;
   const scene = new THREE.Scene();
@@ -83,7 +88,7 @@ export function createStage(canvas: HTMLCanvasElement) {
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let letters: L[] = [],
-    width = 1, top = 0.7, endX = 0, t0 = -1e9, mode: "in" | "hello" = "in", dur = 0, raf = 0, hop = 0.2, visible = false, pending = false;
+    width = 1, top = 0.7, endX = 0, t0 = -1e9, mode: "in" | "hello" = "in", dur = 0, raf = 0, hop = 0.2, visible = false, pending = false, shade = true;
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
 
   // Une lettre 3D, calculée une seule fois puis réutilisée.
@@ -106,7 +111,7 @@ export function createStage(canvas: HTMLCanvasElement) {
     return g;
   }
 
-  let token = 0, compiled = false, dead = false;
+  let token = 0, ready = false, dead = false, prep: Promise<void> | null = null;
   /** Écrit un prénom. Vrai une fois affiché ; faux si un autre prénom est
       arrivé entre-temps (ou la scène a été fermée). */
   async function show(name: string): Promise<boolean> {
@@ -140,21 +145,19 @@ export function createStage(canvas: HTMLCanvasElement) {
     }
     endX = x + R + 0.015;
     width = endX + R;
+    shade = true;
     top = Math.max(0.7, ...letters.map((l) => l.h));
     for (const l of letters) { l.x -= width / 2; l.pivot.position.x = l.x; }
     endX -= width / 2;
     hop = Math.min(0.24, 1.7 / letters.length);
     letters.forEach((l, i) => (l.hit = 0.42 + i * hop));
     // Matières et ombres préparées sans bloquer la page (une seule fois).
-    if (!compiled) {
-      compiled = true;
-      try {
-        await gl.compileAsync(scene, cam);
-      } catch {
-        /* Le premier rendu les préparera. */
-      }
-      if (my !== token || dead) return false;
-    }
+    // Le premier rendu les préparera si le navigateur ne sait pas le faire.
+    prep ??= gl.compileAsync(scene, cam).catch(() => {}).then(() => {
+      ready = true;
+    });
+    await prep;
+    if (my !== token || dead) return false;
     play("in");
     if (!raf) draw();
     return true;
@@ -223,6 +226,8 @@ export function createStage(canvas: HTMLCanvasElement) {
     sun.position.set(-width * 0.35 - 1.5, 4.5, 3.6);
     const c = sun.shadow.camera, r = width / 2 + 1.6;
     c.left = -r; c.right = r; c.top = 2.6; c.bottom = -2.6; c.far = 20; c.updateProjectionMatrix();
+    if (t < dur + 0.1 || shade) gl.shadowMap.needsUpdate = true;
+    shade = false;
     gl.render(scene, cam);
     return t < dur || Math.abs(look.tx - look.x) + Math.abs(look.ty - look.y) > 0.002;
   }
@@ -230,7 +235,7 @@ export function createStage(canvas: HTMLCanvasElement) {
     raf = draw() && visible ? requestAnimationFrame(loop) : 0;
   };
   const wake = () => {
-    if (!raf && visible) raf = requestAnimationFrame(loop);
+    if (!raf && visible && ready) raf = requestAnimationFrame(loop);
   };
   const io = new IntersectionObserver(
     ([entry]) => {
@@ -249,7 +254,10 @@ export function createStage(canvas: HTMLCanvasElement) {
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
     if (pending) t0 = performance.now();
-    if (letters.length) draw();
+    shade = true;
+    // Pas d'image avant la préparation des matières en arrière-plan : un
+    // rendu trop tôt les préparerait d'un bloc et figerait la page.
+    if (letters.length && ready) draw();
   });
   ro.observe(canvas);
   return {

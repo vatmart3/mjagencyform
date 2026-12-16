@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { saveVideoPosition } from "@/app/(espace)/classe/actions";
+import { recall, remember } from "@/lib/recent-saves";
 
 /* =====================================================================
    Lecteur vidéo de la leçon : 16:9, gros bouton lecture bleu, vitesse
@@ -71,7 +72,7 @@ export function VideoPlayer({
   player,
   lessonId,
   minutes,
-  startAt,
+  startAt: serverStart,
   title,
   canSave,
 }: {
@@ -83,6 +84,7 @@ export function VideoPlayer({
   canSave: boolean;
 }) {
   const speed = useSyncExternalStore(subscribeSpeed, speedSnapshot, () => 1);
+  const [startAt] = useState(() => recall(`video:${lessonId}`, serverStart));
   const [started, setStarted] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -96,6 +98,7 @@ export function VideoPlayer({
       if (!force && Math.abs(p - saved.current) < 15) return;
       if (p === saved.current) return;
       saved.current = p;
+      remember(`video:${lessonId}`, p);
       void saveVideoPosition(lessonId, p).catch(() => {});
     },
     [canSave, lessonId],

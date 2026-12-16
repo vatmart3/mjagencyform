@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 /* =====================================================================
@@ -277,6 +277,17 @@ function Objects({ pointer, still, detail }: { pointer: React.RefObject<Pointer>
 
 export default function GlassScene({ still = false, compact = false }: { still?: boolean; compact?: boolean }) {
   const pointer = useRef<Pointer>({ x: 0, y: 0 });
+  const canvas = useRef<HTMLCanvasElement>(null);
+  // Hors de l'écran (formulaire défilé sur téléphone, onglet en fond),
+  // la scène ne calcule plus rien ; elle reprend dès qu'elle revient.
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setShown(e.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     if (still) return;
@@ -293,7 +304,8 @@ export default function GlassScene({ still = false, compact = false }: { still?:
   return (
     <Canvas
       className="!absolute inset-0"
-      frameloop={still ? "demand" : "always"}
+      ref={canvas}
+      frameloop={still ? "demand" : shown ? "always" : "never"}
       dpr={compact ? [1, 1.5] : [1, 2]}
       camera={{ position: [0, 0, compact ? 4.4 : 6.6], fov: 35 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}

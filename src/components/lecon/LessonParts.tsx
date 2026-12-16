@@ -7,6 +7,7 @@ import { saveNoteText } from "@/app/(espace)/classe/actions";
 import { SaveStatus, type SaveState } from "@/components/espace/Exercises";
 import { Icon } from "@/components/espace/Icon";
 import { useLessonState } from "./LessonState";
+import { recall, remember } from "@/lib/recent-saves";
 
 /** Apparition douce d'un bloc (désactivée si l'élève réduit les animations). */
 export function Reveal({ children, delay = 0, className = "" }: { children: ReactNode; delay?: number; className?: string }) {
@@ -25,9 +26,9 @@ export function Reveal({ children, delay = 0, className = "" }: { children: Reac
 /** « Mes notes » : replié par défaut, enregistré automatiquement. */
 export function NotesPanel({ lessonId, initial }: { lessonId: string; initial: string }) {
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState(initial);
+  const [text, setText] = useState(() => recall(`notes:${lessonId}`, initial));
   const [state, setState] = useState<SaveState>("idle");
-  const latest = useRef(initial);
+  const latest = useRef(text);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
   const dirty = useRef(false);
@@ -103,6 +104,7 @@ export function NotesPanel({ lessonId, initial }: { lessonId: string; initial: s
                 const v = e.target.value;
                 setText(v);
                 latest.current = v;
+                remember(`notes:${lessonId}`, v);
                 setState("saving");
                 if (timer.current) clearTimeout(timer.current);
                 timer.current = setTimeout(flush, 800);
