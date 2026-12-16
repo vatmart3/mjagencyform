@@ -13,6 +13,11 @@ import data from "./poppins-capitales.json";
    Tout le mouvement se déduit du temps écoulé : rien ne s'accumule, donc
    rien ne dérive. La boucle s'arrête dès que la scène est au repos ou
    hors de l'écran. Chargé à la demande (voir PrenomPoint.tsx).
+
+   Fluidité : la préparation (une lettre 3D, puis les matières) est
+   découpée en petites étapes qui rendent la main au navigateur entre
+   chacune, pour que le défilement et les touches restent instantanés.
+   Chaque lettre n'est calculée qu'une fois, puis réutilisée.
    ===================================================================== */
 const R = 0.15, D = 0.2, GAP = 0.035;
 type Glyph = { ha: number; o: string };
@@ -20,7 +25,14 @@ const glyphs: Record<string, Glyph> = data.glyphs;
 /** Le dessin d'une lettre ; à défaut, la même sans son accent (Š → S). */
 const known = (ch: string) => (glyphs[ch] ? ch : ch.normalize("NFD").charAt(0));
 
-type L = { pivot: THREE.Group; geo: THREE.BufferGeometry; x: number; h: number; hit: number };
+type L = { pivot: THREE.Group; x: number; h: number; hit: number };
+type G = { geo: THREE.BufferGeometry; w: number; h: number };
+
+/** Rend la main au navigateur (défilement, touches) avant de continuer. */
+const pause = () => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return s?.yield ? s.yield() : new Promise<void>((r) => setTimeout(r, 0));
+};
 
 export type Stage = ReturnType<typeof createStage>;
 
@@ -46,9 +58,13 @@ export function createStage(canvas: HTMLCanvasElement) {
   const cam = new THREE.PerspectiveCamera(24, 2, 0.1, 100);
   const sun = new THREE.DirectionalLight("#ffffff", 2.1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 7;
-  sun.shadow.blurSamples = 20;
+  // Téléphone : ombre calculée sur une carte deux fois moins fine, avec un
+  // flou deux fois plus court en pixels — la même douceur à l'écran, pour
+  // environ huit fois moins de travail à chaque image.
+  const light = matchMedia("(pointer: coarse)").matches;
+  sun.shadow.mapSize.setScalar(light ? 1024 : 2048);
+  sun.shadow.radius = light ? 3.5 : 7;
+  sun.shadow.blurSamples = light ? 10 : 20;
   sun.shadow.bias = -0.0004;
   scene.add(sun, sun.target);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: "#232327", roughness: 0.62, metalness: 0.1, envMapIntensity: 0.25 }));
@@ -70,34 +86,56 @@ export function createStage(canvas: HTMLCanvasElement) {
     width = 1, top = 0.7, endX = 0, t0 = -1e9, mode: "in" | "hello" = "in", dur = 0, raf = 0, hop = 0.2, visible = false, pending = false;
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
 
-  function show(name: string) {
-    for (const l of letters) l.geo.dispose();
+  // Une lettre 3D, calculée une seule fois puis réutilisée.
+  const cache = new Map<string, G>();
+  function glyph(ch: string): G {
+    const hit = cache.get(ch);
+    if (hit) return hit;
+    const shapes = font.generateShapes(ch, 1);
+    let geo: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shapes, { depth: D - 0.08, curveSegments: 14, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.036, bevelOffset: -0.03, bevelSegments: 8 });
+    geo.deleteAttribute("uv");
+    geo = toCreasedNormals(mergeVertices(geo, 1e-4), 0.7);
+    geo.computeBoundingBox();
+    // Ç : la cédille passe sous la ligne ; la lettre est tassée pour tenir debout à hauteur des autres.
+    if (geo.boundingBox!.min.y < -0.06) geo.scale(1, 0.74 / (geo.boundingBox!.max.y - geo.boundingBox!.min.y), 1).computeBoundingBox();
+    const b = geo.boundingBox!, w = b.max.x - b.min.x, cx = (b.max.x + b.min.x) / 2;
+    const sits = b.min.y < 0.2; // lettres posées au sol ; tiret et apostrophe restent en l'air
+    geo.translate(-cx, sits ? -b.min.y : 0, -D / 2 + 0.04);
+    const g = { geo, w, h: b.max.y - (sits ? b.min.y : 0) };
+    cache.set(ch, g);
+    return g;
+  }
+
+  let token = 0, compiled = false, dead = false;
+  /** Écrit un prénom. Vrai une fois affiché ; faux si un autre prénom est
+      arrivé entre-temps (ou la scène a été fermée). */
+  async function show(name: string): Promise<boolean> {
+    const my = ++token;
+    const chars = [...name.normalize("NFC").toUpperCase()];
+    for (const raw of chars) {
+      const ch = known(raw);
+      if (!glyphs[ch] || cache.has(ch)) continue;
+      glyph(ch);
+      await pause();
+      if (my !== token || dead) return false;
+    }
     word.clear();
     letters = [];
     let x = 0;
-    for (const raw of name.normalize("NFC").toUpperCase()) {
+    for (const raw of chars) {
       const ch = known(raw);
       if (!glyphs[ch]) {
         if (/\s/.test(raw)) x += 0.22;
         continue;
       }
-      const shapes = font.generateShapes(ch, 1);
-      let geo: THREE.BufferGeometry = new THREE.ExtrudeGeometry(shapes, { depth: D - 0.08, curveSegments: 14, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.036, bevelOffset: -0.03, bevelSegments: 8 });
-      geo.deleteAttribute("uv");
-      geo = toCreasedNormals(mergeVertices(geo, 1e-4), 0.7);
-      geo.computeBoundingBox();
-      // Ç : la cédille passe sous la ligne ; la lettre est tassée pour tenir debout à hauteur des autres.
-      if (geo.boundingBox!.min.y < -0.06) geo.scale(1, 0.74 / (geo.boundingBox!.max.y - geo.boundingBox!.min.y), 1).computeBoundingBox();
-      const b = geo.boundingBox!, w = b.max.x - b.min.x, cx = (b.max.x + b.min.x) / 2;
-      const sits = b.min.y < 0.2; // lettres posées au sol ; tiret et apostrophe restent en l'air
-      geo.translate(-cx, sits ? -b.min.y : 0, -D / 2 + 0.04);
+      const { geo, w, h } = glyph(ch);
       const m = new THREE.Mesh(geo, ink);
       m.castShadow = m.receiveShadow = true;
       const pivot = new THREE.Group();
       pivot.add(m);
       pivot.position.x = x + w / 2;
       word.add(pivot);
-      letters.push({ pivot, geo, x: x + w / 2, h: b.max.y - (sits ? b.min.y : 0), hit: 0 });
+      letters.push({ pivot, x: x + w / 2, h, hit: 0 });
       x += w + GAP;
     }
     endX = x + R + 0.015;
@@ -107,7 +145,19 @@ export function createStage(canvas: HTMLCanvasElement) {
     endX -= width / 2;
     hop = Math.min(0.24, 1.7 / letters.length);
     letters.forEach((l, i) => (l.hit = 0.42 + i * hop));
+    // Matières et ombres préparées sans bloquer la page (une seule fois).
+    if (!compiled) {
+      compiled = true;
+      try {
+        await gl.compileAsync(scene, cam);
+      } catch {
+        /* Le premier rendu les préparera. */
+      }
+      if (my !== token || dead) return false;
+    }
     play("in");
+    if (!raf) draw();
+    return true;
   }
   function play(m: typeof mode) {
     mode = m;
@@ -213,10 +263,11 @@ export function createStage(canvas: HTMLCanvasElement) {
       wake();
     },
     dispose() {
+      dead = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
-      for (const l of letters) l.geo.dispose();
+      for (const g of cache.values()) g.geo.dispose();
       for (const o of [floor, ball]) o.geometry.dispose();
       for (const m of [ink, blue, floor.material]) m.dispose();
       scene.environment?.dispose();

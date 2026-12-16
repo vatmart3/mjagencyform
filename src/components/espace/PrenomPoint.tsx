@@ -19,19 +19,43 @@ export function PrenomPoint({ name, ref }: { name: string; ref?: Ref<PrenomHandl
   useImperativeHandle(ref, () => ({ hello: () => stage.current?.hello() }), []);
 
   useEffect(() => {
-    let gone = false;
-    import("@/components/espace/prenom-scene")
-      .then(({ createStage }) => {
-        if (gone || !canvas.current) return;
-        stage.current = createStage(canvas.current);
-        stage.current.show(wanted.current);
-        setReady(true);
-      })
-      .catch(() => {
-        /* Pas de WebGL, ou réseau coupé : le prénom en texte suffit. */
-      });
+    const el = canvas.current;
+    if (!el) return;
+    let gone = false, cancel = () => {};
+    // La 3D ne se prépare que quand la carte approche de l'écran, et quand
+    // le navigateur n'a rien de plus urgent : la page reste fluide pendant
+    // ce temps, le prénom en texte est déjà là.
+    const start = () => {
+      import("@/components/espace/prenom-scene")
+        .then(async ({ createStage }) => {
+          if (gone) return;
+          const s = createStage(el);
+          stage.current = s;
+          if ((await s.show(wanted.current)) && !gone) setReady(true);
+        })
+        .catch(() => {
+          /* Pas de WebGL, ou réseau coupé : le prénom en texte suffit. */
+        });
+    };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        io.disconnect();
+        if (window.requestIdleCallback) {
+          const id = window.requestIdleCallback(start, { timeout: 1200 });
+          cancel = () => window.cancelIdleCallback(id);
+        } else {
+          const id = window.setTimeout(start, 150);
+          cancel = () => window.clearTimeout(id);
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    io.observe(el);
     return () => {
       gone = true;
+      io.disconnect();
+      cancel();
       stage.current?.dispose();
       stage.current = null;
     };
@@ -40,7 +64,7 @@ export function PrenomPoint({ name, ref }: { name: string; ref?: Ref<PrenomHandl
   useEffect(() => {
     if (wanted.current === name) return;
     wanted.current = name;
-    stage.current?.show(name);
+    stage.current?.show(name).then((ok) => ok && setReady(true));
   }, [name]);
 
   return (

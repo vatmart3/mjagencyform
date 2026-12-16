@@ -55,6 +55,17 @@ export function AuthVisual() {
   const [mode, size] = env.split(":") as ["pending" | "live" | "still" | "fallback", string | undefined];
   const compact = size === "compact";
   const [line, setLine] = useState(0);
+  // La 3D attend que le navigateur soit libre : le formulaire et
+  // l'animation du titre passent d'abord, sans à-coups.
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(() => setIdle(true), { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => setIdle(true), 300);
+    return () => window.clearTimeout(id);
+  }, []);
 
   // La phrase secondaire change toutes les 4 s — sauf si l'utilisateur a
   // demandé moins d'animations.
@@ -122,7 +133,7 @@ export function AuthVisual() {
             className="absolute inset-0"
             style={{ background: "radial-gradient(closest-side, rgb(0 113 227 / 0.16), transparent 75%)" }}
           />
-          {(mode === "live" || mode === "still") && <GlassScene still={mode === "still"} compact={compact} />}
+          {idle && (mode === "live" || mode === "still") && <GlassScene still={mode === "still"} compact={compact} />}
           {mode === "fallback" && <StaticOrb />}
         </div>
 
