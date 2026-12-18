@@ -45,8 +45,12 @@ dans l'UE. Un projet dédié à MJ FORM, pas un projet partagé avec autre chose
 
 **Authentication → URL Configuration**
 
-- *Site URL* : l'adresse de la plateforme (`http://localhost:3000` pour commencer)
-- *Redirect URLs* : `http://localhost:3000/**` et, plus tard, `https://<domaine-de-prod>/**`
+- *Site URL* : l'adresse de production, `https://mjagencyform.vercel.app`.
+  Tous les liens des emails (mot de passe oublié, lien de connexion,
+  changement d'adresse) partent de cette adresse : si elle reste sur
+  `http://localhost:3000`, ils renvoient vers un ordinateur de développement.
+- *Redirect URLs* : `https://mjagencyform.vercel.app/**`, plus
+  `http://localhost:3000/**` pour travailler en local.
 
 **Authentication → Sign In / Providers → Email** : laisser *Confirm email*
 activé, longueur minimale du mot de passe : 8.
