@@ -9,9 +9,9 @@ export default async function AdminFormationsPage() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("formations")
-    .select("slug, title, status, price_online_cents, position")
+    .select("slug, title, status, price_online_cents, position, en_avant")
     .order("position");
-  const list = (data ?? []) as { slug: string; title: string; status: string; price_online_cents: number | null }[];
+  const list = (data ?? []) as { slug: string; title: string; status: string; price_online_cents: number | null; en_avant: boolean }[];
 
   return (
     <div className="pt-6 sm:pt-10">
@@ -28,6 +28,7 @@ export default async function AdminFormationsPage() {
             >
               <span className="font-medium">{f.title}</span>
               <span className="flex items-center gap-3 text-[0.875rem] text-muted">
+                {f.en_avant && <span className="rounded-full bg-blue-soft px-2.5 py-1 text-[0.75rem] font-semibold text-blue-deep">En avant</span>}
                 {f.price_online_cents != null ? euro(f.price_online_cents) : "Prix à définir"}
                 <span
                   className={`rounded-full px-2.5 py-1 text-[0.75rem] font-semibold ${

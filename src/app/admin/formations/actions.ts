@@ -59,6 +59,36 @@ export async function updateFormation(slug: string, _: ActionState, fd: FormData
   return ok("Réglages enregistrés.");
 }
 
+const presentation = z.object({
+  accroche: z.string().trim().max(160, "Accroche trop longue (160 caractères)."),
+  resultats: z
+    .array(z.string().trim().min(1).max(80, "Un résultat fait 80 caractères au plus."))
+    .max(6, "6 résultats au plus."),
+});
+
+/** Mise en avant, accroche et résultats : ce que voit un visiteur dans le catalogue. */
+export async function updatePresentation(slug: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = await formationId(slug);
+  if (!id) return fail("Formation introuvable.");
+  const p = presentation.safeParse({
+    accroche: fd.get("accroche") ?? "",
+    resultats: String(fd.get("resultats") ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean),
+  });
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Valeurs invalides.");
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("formations")
+    .update({ en_avant: fd.get("en_avant") === "oui", accroche: p.data.accroche || null, resultats: p.data.resultats })
+    .eq("id", id);
+  if (error) return fail("Enregistrement impossible. Réessayez.");
+  refresh(slug);
+  return ok("Présentation enregistrée.");
+}
+
 const video = z.object({
   title: z.string().trim().max(160, "Titre trop long."),
   minutes: z

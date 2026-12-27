@@ -61,6 +61,12 @@ export type Formation = {
   level: string | null;
   reflexes: string[];
   next_formation_id: string | null;
+  /** Mise en avant dans le catalogue (les autres sont « Bientôt »). */
+  en_avant: boolean;
+  /** Le problème réglé, affiché en grand ; le titre passe dessous, en petit. */
+  accroche: string | null;
+  /** Ce qu'on sait faire en sortant (3 lignes). */
+  resultats: string[];
   modules: ModuleItem[];
 };
 
@@ -68,7 +74,7 @@ export type Track = "socle" | "pro" | "perso";
 
 const TREE = `id, slug, title, subtitle, description, cover_path, is_free, price_online_cents, price_onsite_cents,
   duration_minutes, status, position, first_module_number, survey_url, workbook_path, outro,
-  track, number, level, reflexes, next_formation_id,
+  track, number, level, reflexes, next_formation_id, en_avant, accroche, resultats,
   modules(id, title, description, position, video_title, video_minutes,
     lessons(id, module_id, title, summary, position, duration_minutes, has_video, has_slides, is_preview, status))`;
 

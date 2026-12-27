@@ -27,6 +27,7 @@ export const publicDb = () => createAdminClient();
 /** Colonnes publiques d'une formation et de son programme (titres et durées des leçons). */
 export const PUBLIC_TREE = `id, slug, title, subtitle, description, cover_path, is_free, price_online_cents, price_onsite_cents,
   duration_minutes, status, position, first_module_number, track, number, level, reflexes, next_formation_id,
+  en_avant, accroche, resultats,
   modules(id, title, description, position, video_title, video_minutes,
     lessons(id, module_id, title, summary, position, duration_minutes, has_video, has_slides, is_preview, status))`;
 

@@ -7,7 +7,7 @@ import { ConfirmButton } from "@/components/espace/ConfirmButton";
 import { longDate, SLUG } from "@/lib/format";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import { grantAccess, revokeAccess, saveModuleVideo, updateFormation } from "../actions";
+import { grantAccess, revokeAccess, saveModuleVideo, updateFormation, updatePresentation } from "../actions";
 
 export const metadata: Metadata = { title: "Formation · Back-office" };
 
@@ -24,7 +24,7 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
   const { data: f } = await supabase
     .from("formations")
     .select(
-      "id, slug, title, status, price_online_cents, survey_url, workbook_path, first_module_number, modules(id, title, position, video_title, video_minutes, module_videos(source), lessons(id, title, position, duration_minutes, is_preview, status))",
+      "id, slug, title, status, price_online_cents, survey_url, workbook_path, en_avant, accroche, resultats, first_module_number, modules(id, title, position, video_title, video_minutes, module_videos(source), lessons(id, title, position, duration_minutes, is_preview, status))",
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -104,6 +104,32 @@ export default async function AdminFormationPage({ params }: PageProps<"/admin/f
               ? "Paiement Stripe configuré : le bouton « Acheter en ligne » apparaît quand un prix est fixé, que toutes les leçons sont publiées et que les vidéos annoncées sont en ligne."
               : "Paiement Stripe pas encore configuré (clés à ajouter dans Vercel) : le prix s’affiche, mais l’achat en ligne reste fermé."}
           </p>
+        </AdminForm>
+      </section>
+
+      <section className={CARD}>
+        <h2 className="text-[1.125rem] font-semibold">Présentation dans le catalogue</h2>
+        <p className="mt-1 text-[0.875rem] text-muted">
+          Une formation « en avant » est présentée en grand. Les autres sont rangées dans « Bientôt », avec seulement leur titre et « Prévenez-moi ».
+        </p>
+        <AdminForm action={updatePresentation.bind(null, f.slug)} className="mt-4">
+          <label className="flex min-h-11 items-center gap-3 text-[0.9375rem] font-medium">
+            <input type="checkbox" name="en_avant" value="oui" defaultChecked={f.en_avant} className="size-5 accent-[var(--color-blue)]" />
+            Mettre en avant dans le catalogue
+          </label>
+          <label className={LABEL}>
+            Accroche (affichée en grand, le titre passe dessous)
+            <input name="accroche" maxLength={160} defaultValue={f.accroche ?? ""} placeholder="Le problème que la formation règle" className={INPUT} />
+          </label>
+          <label className={LABEL}>
+            Ce que l’on sait faire en sortant (une ligne par résultat, 3 conseillés)
+            <textarea
+              name="resultats"
+              rows={3}
+              defaultValue={((f.resultats ?? []) as string[]).join("\n")}
+              className={`${INPUT} h-auto py-2.5 leading-relaxed`}
+            />
+          </label>
         </AdminForm>
       </section>
 

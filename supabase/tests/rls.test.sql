@@ -32,6 +32,15 @@ exception when insufficient_privilege then
   return true;
 end $$;
 
+create function tests.duplicate(sql text) returns boolean
+language plpgsql as $$
+begin
+  execute sql;
+  return false;
+exception when unique_violation then
+  return true;
+end $$;
+
 create function tests.missing_column(sql text) returns boolean
 language plpgsql as $$
 begin
@@ -589,6 +598,27 @@ select tests.ok('avis : jamais publié sans accord',
     select id, 'X', 'Avis sans accord de publication.', false, true from public.formations limit 1$$));
 set role anon;
 select tests.ok('avis : fermés au rôle visiteur', tests.refused('select * from public.avis'));
+reset role;
+
+-- =====================================================================
+-- ALERTES « PRÉVENEZ-MOI » : écrites par le serveur, lues par l'équipe
+-- =====================================================================
+insert into public.alertes (kind, formation_id, email)
+select 'bientot', id, 'curieux@test.fr' from public.formations where slug = 'maitriser-claude';
+select tests.ok('alertes : une seule par email et par formation',
+  tests.duplicate($$insert into public.alertes (kind, formation_id, email)
+    select 'bientot', id, 'CURIEUX@test.fr' from public.formations where slug = 'maitriser-claude'$$));
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+select tests.ok('alertes : invisibles d''un membre', (select count(*) from public.alertes) = 0);
+select tests.ok('alertes : un membre n''écrit pas directement',
+  tests.refused($$insert into public.alertes (kind, formation_id, email)
+    select 'bientot', id, 'x@test.fr' from public.formations limit 1$$));
+select tests.as_user('00000000-0000-0000-0000-0000000000a1');
+select tests.ok('alertes : lues par l''équipe', (select count(*) from public.alertes) = 1);
+reset role;
+set role anon;
+select tests.ok('alertes : fermées au rôle visiteur', tests.refused('select * from public.alertes'));
 reset role;
 
 select 'TOUS LES TESTS PASSENT';

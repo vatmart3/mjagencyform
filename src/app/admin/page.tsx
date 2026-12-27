@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "Back-office" };
 const ADMIN_LINKS = [
   { href: "/admin/formations", label: "Formations", text: "Contenus, prix, mise en avant, accès." },
   { href: "/admin/avis", label: "Avis", text: "Lire et publier les avis des stagiaires." },
+  { href: "/admin/alertes", label: "Prévenez-moi", text: "Les emails à prévenir, formation par formation." },
 ];
 
 export default async function AdminPage() {
