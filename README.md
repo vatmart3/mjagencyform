@@ -5,7 +5,7 @@ MJAGENCY, Sète) : formations en ligne, ateliers en présentiel, communauté,
 parrainage, niveaux de maîtrise IA et attestations.
 
 Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · Supabase (Auth,
-Postgres + RLS, Storage) · GSAP · React Three Fiber. Stripe arrive à l'étape 4.
+Postgres + RLS, Storage) · GSAP · React Three Fiber · Stripe (sans SDK).
 
 > **Next.js 16 :** le fichier « middleware » s'appelle désormais
 > `src/proxy.ts`. La doc de la version installée est dans
@@ -131,6 +131,44 @@ update public.profiles set role = 'admin' where email = 'quelquun@exemple.fr';
    `/inscription?parrain=LE-CODE` en navigation privée → champ prérempli.
    Un code inventé est refusé avec un message clair.
 8. Sur téléphone : l'objet 3D devient un bandeau, le formulaire passe dessous.
+
+## Vente : pages publiques, achats, ateliers
+
+**Pages visibles sans compte** (`src/lib/supabase/proxy.ts`, liste
+`SHOWCASE`) : `/classe`, `/classe/<formation>`, `/calendrier`,
+`/a-propos`, `/par-ou-commencer`. Elles lisent la base côté serveur avec
+des colonnes choisies (`src/lib/public-read.ts`) ; le rôle `anon` reste
+interdit partout.
+
+**Achat en ligne fermé tant que les vidéos manquent** : `isOnSale`
+(`src/lib/sale.ts`). Une formation fermée affiche « Prévenez-moi à
+l'ouverture » (table `alertes`, visible dans `/admin/alertes`).
+
+**Tables ajoutées** (migrations `20261227*`) :
+
+| Table | Rôle |
+|---|---|
+| `avis` | Avis des stagiaires, publiés par un admin avec leur accord |
+| `alertes` | « Prévenez-moi » (bientôt / ouverture), avec consentement |
+| `packs`, `pack_formations` | Pack Démarrage (formations 1 + 3) |
+| `creneaux_souhaites` | « Quel moment vous arrange ? » quand aucune date n'est prévue |
+
+`purchases` gagne le type `pack`, `pack_id`, `amount_refunded_cents`,
+`refunded_at` ; `enrollments` gagne `purchase_id` (le remboursement ne
+referme que les accès ouverts par cet achat).
+
+**Ateliers** : `hold_workshop_seat` bloque une place ~30 min sous verrou
+(jamais de surréservation), `confirm_workshop_booking` la confirme au
+paiement. Back-office : `/admin/ateliers`.
+
+**Webhook Stripe** (`/api/stripe/webhook`) : abonner l'endpoint à
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `checkout.session.expired` et
+`charge.refunded`.
+
+**Catalogue Stripe** : `npm run stripe:catalogue` simule (rien n'est
+écrit) ; `-- --appliquer` crée produits et prix. `STRIPE_API_BASE`
+permet de viser un faux Stripe en test local.
 
 ## Sécurité
 

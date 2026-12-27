@@ -80,7 +80,7 @@ export default async function AdminAteliersPage() {
         </Link>
         <h1 className="mt-2 text-[2rem] leading-[1.1] font-semibold">Ateliers à Sète</h1>
         <p className="mt-2 max-w-xl text-[0.9375rem] text-muted">
-          Une date publiée apparaît sur la page de sa formation, avec les places réellement restantes. Pendant un paiement, la place est gardée 32 minutes.
+          Une date publiée apparaît sur la page de sa formation, avec les places réellement restantes. Pendant un paiement, la place est gardée 30 minutes environ.
         </p>
       </div>
 
