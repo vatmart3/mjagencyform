@@ -2,6 +2,7 @@ import "server-only";
 import { FORMER_MEMBER, membersById, type Member } from "@/lib/community";
 import { readBlocks } from "@/lib/blocks";
 import { createClient } from "@/lib/supabase/server";
+import { PUBLIC_TREE, PUBLISHED, publicDb } from "@/lib/public-read";
 
 /* =====================================================================
    Salle de classe. Tout est lu AU NOM du membre (RLS) :
@@ -192,8 +193,25 @@ function summarize(
   };
 }
 
+/** Formation lue pour un visiteur : les champs réservés aux membres restent vides. */
+const asPublic = (f: Omit<Formation, "survey_url" | "workbook_path" | "outro">): Formation =>
+  sortTree({ ...f, survey_url: null, workbook_path: null, outro: null });
+
+/** Le catalogue vu par un visiteur : formations publiées, colonnes publiques, aucun accès. */
+async function publicCatalog() {
+  const db = publicDb();
+  if (!db) return { items: [] as FormationSummary[], resume: null };
+  const { data } = await db.from("formations").select(PUBLIC_TREE).eq("status", PUBLISHED).order("position");
+  const formations = ((data ?? []) as unknown as Formation[]).map(asPublic);
+  const items = await Promise.all(
+    formations.map(async (f) => summarize(f, false, await signed(db as unknown as Supabase, f.cover_path), new Set(), [])),
+  );
+  return { items, resume: null as FormationSummary | null };
+}
+
 /** Le catalogue : toutes les formations visibles, avec la progression du membre. */
-export async function getCatalog(userId: string) {
+export async function getCatalog(userId: string | null) {
+  if (!userId) return publicCatalog();
   const supabase = await createClient();
   const [{ data }, progress] = await Promise.all([
     supabase.from("formations").select(TREE).order("position"),
@@ -235,7 +253,21 @@ async function nextWorkshopFor(supabase: Supabase, formationId: string) {
   return data as { id: string; title: string; starts_at: string; price_cents: number; location_name: string } | null;
 }
 
-export async function getFormation(slug: string, userId: string) {
+/** Une formation vue par un visiteur : programme et prix, sans aucun accès. */
+async function publicFormation(slug: string) {
+  const db = publicDb();
+  if (!db) return null;
+  const { data } = await db.from("formations").select(PUBLIC_TREE).eq("slug", slug).eq("status", PUBLISHED).maybeSingle();
+  if (!data) return null;
+  const formation = asPublic(data as unknown as Formation);
+  const pub = db as unknown as Supabase;
+  const [cover, workshop] = await Promise.all([signed(pub, formation.cover_path), nextWorkshopFor(pub, formation.id)]);
+  const none = new Set<string>();
+  return { ...summarize(formation, false, cover, none, []), completed: none, opened: none, workshop };
+}
+
+export async function getFormation(slug: string, userId: string | null) {
+  if (!userId) return publicFormation(slug);
   const supabase = await createClient();
   const { data } = await supabase.from("formations").select(TREE).eq("slug", slug).maybeSingle();
   if (!data) return null;

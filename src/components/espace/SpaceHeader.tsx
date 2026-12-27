@@ -15,6 +15,13 @@ export const SECTIONS: { href: string; label: string; short: string; icon: IconN
   { href: "/a-propos", label: "À propos", short: "À propos", icon: "apropos" },
 ];
 
+/** Ce qu'un visiteur peut ouvrir sans compte. */
+export const GUEST_SECTIONS: typeof SECTIONS = [
+  { href: "/classe", label: "Formations", short: "Formations", icon: "classe" },
+  { href: "/calendrier", label: "Dates à Sète", short: "Dates", icon: "calendrier" },
+  { href: "/a-propos", label: "À propos", short: "À propos", icon: "apropos" },
+];
+
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/communaute");
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -22,14 +29,17 @@ function isActive(pathname: string, href: string) {
 
 type Me = AvatarMember & { email: string; referralCode: string; inviteUrl: string };
 
-export function SpaceHeader({ me }: { me: Me }) {
+export function SpaceHeader({ me }: { me: Me | null }) {
   const pathname = usePathname();
+  const sections = me ? SECTIONS : GUEST_SECTIONS;
+  // Après connexion, retour sur la page en cours.
+  const loginHref = pathname && pathname !== "/" ? `/connexion?suite=${encodeURIComponent(pathname)}` : "/connexion";
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-[#ececf0] bg-white/92 backdrop-blur-xl">
         <div className="mx-auto max-w-[1180px] px-[max(4vw,16px)]">
           <div className="flex h-[68px] items-center gap-3.5">
-            <Link href="/" className="flex items-center gap-3 rounded-xl" aria-label="Communauté MJ FORM">
+            <Link href={me ? "/" : "/classe"} className="flex items-center gap-3 rounded-xl" aria-label={me ? "Communauté MJ FORM" : "Formations MJ FORM"}>
               <span className="grid size-10 flex-none place-items-center rounded-xl bg-ink font-display text-[15px] leading-none font-bold tracking-[-0.06em] text-white">
                 <span className="whitespace-nowrap">
                   MJ<i className="ml-[1px] inline-block size-[4px] rounded-full bg-[#2b8cff] align-baseline" />
@@ -40,6 +50,7 @@ export function SpaceHeader({ me }: { me: Me }) {
               </span>
             </Link>
 
+            {me && (
             <form action="/" role="search" className="ml-3 hidden max-w-[620px] flex-1 md:block">
               <label className="flex h-11 items-center gap-2.5 rounded-xl bg-mist px-3.5 text-faint transition focus-within:bg-white focus-within:shadow-[0_0_0_2px_var(--color-blue)]">
                 <Icon name="search" size={20} />
@@ -52,14 +63,24 @@ export function SpaceHeader({ me }: { me: Me }) {
                 />
               </label>
             </form>
+            )}
 
             <div className="ml-auto flex items-center">
-              <AccountMenu me={me} />
+              {me ? (
+                <AccountMenu me={me} />
+              ) : (
+                <Link
+                  href={loginHref}
+                  className="inline-flex min-h-11 items-center rounded-full px-4 text-[14px] font-semibold text-ink transition hover:bg-mist active:scale-[0.97]"
+                >
+                  Se connecter
+                </Link>
+              )}
             </div>
           </div>
 
           <nav aria-label="Sections" className="-mb-px hidden gap-[30px] overflow-x-auto md:flex">
-            {SECTIONS.map((s) => {
+            {sections.map((s) => {
               const active = isActive(pathname, s.href);
               return (
                 <Link
@@ -86,9 +107,9 @@ export function SpaceHeader({ me }: { me: Me }) {
 
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#ececf0] bg-white/94 px-1.5 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-30 grid ${me ? "grid-cols-5" : "grid-cols-3"} border-t border-[#ececf0] bg-white/94 px-1.5 pt-1.5 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden`}
       >
-        {SECTIONS.map((s) => {
+        {sections.map((s) => {
           const active = isActive(pathname, s.href);
           return (
             <Link

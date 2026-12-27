@@ -9,7 +9,7 @@ import { type FormState, signUp } from "../actions";
 
 const idle: FormState = { status: "idle" };
 
-export function SignUpForm({ referral }: { referral: string }) {
+export function SignUpForm({ referral, suite }: { referral: string; suite: string }) {
   const [state, action, pending] = useActionState(signUp, idle);
   const v = state.values ?? {};
   const e = state.fieldErrors ?? {};
@@ -41,20 +41,11 @@ export function SignUpForm({ referral }: { referral: string }) {
 
   return (
     <form action={action} className="mt-8 space-y-5" noValidate>
-      <div data-intro className="grid grid-cols-2 gap-3">
-        <Field label="Prénom" name="first_name" autoComplete="given-name" required defaultValue={v.first_name} error={e.first_name} />
-        <Field label="Nom" name="last_name" autoComplete="family-name" required defaultValue={v.last_name} error={e.last_name} />
-      </div>
+      {/* Le code d'un lien d'invitation suit tout seul ; sinon, il se saisit plus tard dans le profil. */}
+      <input type="hidden" name="referral_code" value={referral} />
+      <input type="hidden" name="suite" value={suite} />
       <div data-intro>
-        <Field
-          label="Entreprise ou commerce"
-          name="company"
-          autoComplete="organization"
-          placeholder="Ex. Boulangerie du Port"
-          defaultValue={v.company}
-          error={e.company}
-          hint="Facultatif — pour adapter les exemples à votre activité."
-        />
+        <Field label="Prénom" name="first_name" autoComplete="given-name" required defaultValue={v.first_name} error={e.first_name} />
       </div>
       <div data-intro>
         <Field
@@ -81,29 +72,17 @@ export function SignUpForm({ referral }: { referral: string }) {
           hint="8 caractères minimum, avec au moins une lettre et un chiffre."
         />
       </div>
-      <div data-intro>
-        <Field
-          label="Code de parrainage"
-          name="referral_code"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          placeholder="Ex. LEA-7K2P"
-          defaultValue={v.referral_code ?? referral}
-          error={e.referral_code}
-          hint={referral ? "Rempli grâce à votre lien d’invitation." : "Facultatif — si un commerçant vous a recommandé MJ FORM."}
-        />
-      </div>
+      {referral && (
+        <p data-intro className="rounded-2xl bg-blue-soft px-4 py-3 text-[0.875rem] text-ink-soft">
+          Invitation reçue : votre parrain sera remercié.
+        </p>
+      )}
 
       {state.status === "error" && state.message && <Notice tone="error">{state.message}</Notice>}
 
       <div data-intro className="pt-1">
         <SubmitButton pending={pending}>Créer mon espace</SubmitButton>
         <p className="mt-3 text-center text-[0.8125rem] text-muted">
-          Votre arrivée sera annoncée aux membres avec votre prénom et l&apos;initiale de votre nom. Vous pourrez
-          retirer ce message.
-        </p>
-        <p className="mt-2 text-center text-[0.8125rem] text-muted">
           Vos données sont traitées selon notre{" "}
           <Link href="/confidentialite" className="font-medium text-blue hover:underline">
             politique de confidentialité

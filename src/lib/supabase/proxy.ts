@@ -22,10 +22,20 @@ const matches = (pathname: string, list: string[]) =>
   list.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 /**
+ * La vitrine de l'espace, ouverte aux visiteurs : le catalogue, la page
+ * de présentation de chaque formation (mais pas ses leçons), le mini-test,
+ * le calendrier et la page « À propos ». Les pages ne lisent alors que des
+ * colonnes publiques (voir lib/public-read) ; le compte n'est demandé
+ * qu'au moment d'acheter, de réserver ou d'ouvrir une leçon.
+ */
+const SHOWCASE = [/^\/classe$/, /^\/classe\/[a-z0-9-]+$/, /^\/calendrier$/, /^\/a-propos$/, /^\/par-ou-commencer$/];
+const isShowcase = (pathname: string) => SHOWCASE.some((r) => r.test(pathname));
+
+/**
  * Exécuté avant CHAQUE requête (voir src/proxy.ts) :
  *  1. rafraîchit la session Supabase si son jeton a expiré ;
- *  2. renvoie vers /connexion toute personne non connectée, en gardant
- *     la page demandée pour y revenir après connexion ;
+ *  2. renvoie vers /connexion toute personne non connectée qui demande
+ *     une page privée, en gardant la page demandée pour y revenir ;
  *  3. mémorise le code d'un lien de parrainage.
  *
  * C'est une première barrière, pas la seule : chaque page et chaque
@@ -70,7 +80,16 @@ export async function updateSession(request: NextRequest) {
     return redirect;
   };
 
-  if (!isSignedIn && !matches(pathname, PUBLIC_PATHS)) {
+  // Un visiteur qui arrive sur l'accueil (la communauté, réservée aux
+  // membres) découvre d'abord les formations.
+  if (!isSignedIn && pathname === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/classe";
+    url.search = "";
+    return redirectTo(url);
+  }
+
+  if (!isSignedIn && !matches(pathname, PUBLIC_PATHS) && !isShowcase(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/connexion";
     url.search = "";

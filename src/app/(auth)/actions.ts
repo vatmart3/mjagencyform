@@ -174,10 +174,12 @@ export async function resendConfirmation(_: FormState, formData: FormData): Prom
 // ---------------------------------------------------------------------
 // Inscription
 // ---------------------------------------------------------------------
+// Trois champs seulement : le nom, l'entreprise et le code de parrainage
+// se donnent plus tard, dans le profil. Le code d'un lien d'invitation
+// arrive tout seul (champ caché) : s'il est faux, on l'ignore sans
+// bloquer l'inscription — la personne n'y peut rien.
 const signUpSchema = z.object({
   first_name: z.string().trim().min(1, "Indiquez votre prénom.").max(80),
-  last_name: z.string().trim().min(1, "Indiquez votre nom.").max(80),
-  company: z.string().trim().max(160).optional().default(""),
   email,
   password,
   referral_code: z
@@ -185,14 +187,14 @@ const signUpSchema = z.object({
     .trim()
     .toUpperCase()
     .max(20)
-    .regex(/^([A-Z0-9-]{3,20})?$/, "Ce code ne ressemble pas à un code de parrainage.")
+    .transform((c) => (/^[A-Z0-9-]{3,20}$/.test(c) ? c : ""))
     .optional()
     .default(""),
 });
 
 export async function signUp(_: FormState, formData: FormData): Promise<FormState> {
   const raw = Object.fromEntries(
-    ["first_name", "last_name", "company", "email", "password", "referral_code"].map((k) => [
+    ["first_name", "email", "password", "referral_code"].map((k) => [
       k,
       formData.get(k) ?? undefined,
     ]),
@@ -214,8 +216,7 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     return { status: "error", fieldErrors: { password: PWNED_MESSAGE }, values };
   }
 
-  // Un code mal recopié est fréquent : mieux vaut le dire tout de suite
-  // que de priver le parrain de sa récompense sans que personne le sache.
+  // Code de parrainage inconnu : ignoré (il pourra être saisi dans le profil).
   if (data.referral_code) {
     const admin = createAdminClient();
     if (admin) {
@@ -224,17 +225,13 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
         .select("id")
         .eq("referral_code", data.referral_code)
         .maybeSingle();
-      if (!referrer) {
-        return {
-          status: "error",
-          fieldErrors: {
-            referral_code: "Code inconnu. Vérifiez-le auprès de votre parrain, ou laissez le champ vide.",
-          },
-          values,
-        };
-      }
+      if (!referrer) data.referral_code = "";
     }
   }
+
+  // Après l'inscription : retour à la page demandée (achat, réservation,
+  // leçon gratuite), sinon l'écran « Commencez ici ».
+  const after = safeNext(String(formData.get("suite") ?? ""), "/commencer");
 
   const supabase = await createClient();
 
@@ -250,8 +247,6 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
       email_confirm: true,
       user_metadata: {
         first_name: data.first_name,
-        last_name: data.last_name,
-        company: data.company,
         referral_code: data.referral_code,
       },
     });
@@ -286,7 +281,7 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
       console.error("connexion après inscription", signInError.code, signInError.message);
       redirect("/connexion");
     }
-    redirect("/");
+    redirect(after);
   }
 
   // Sans clé secrète : inscription classique, confirmée par email.
@@ -294,11 +289,9 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     email: data.email,
     password: data.password,
     options: {
-      emailRedirectTo: `${await origin()}/auth/confirm?next=/`,
+      emailRedirectTo: `${await origin()}/auth/confirm?next=${encodeURIComponent(after)}`,
       data: {
         first_name: data.first_name,
-        last_name: data.last_name,
-        company: data.company,
         referral_code: data.referral_code,
       },
     },
@@ -317,7 +310,7 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
 
   // Confirmation par email désactivée dans Supabase : la session est
   // ouverte tout de suite.
-  if (result.session) redirect("/");
+  if (result.session) redirect(after);
 
   // Sinon (cas normal) : on attend le clic dans l'email. Supabase répond
   // de la même façon si l'adresse est déjà inscrite — on ne le révèle pas.

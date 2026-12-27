@@ -85,7 +85,7 @@ export function ProfileForm({ initial, email }: { initial: Values; email: string
             </label>
             <label className={LABEL}>
               Nom
-              <input name="last_name" value={v.last_name} onChange={set("last_name")} required maxLength={80} autoComplete="family-name" className={FIELD} />
+              <input name="last_name" value={v.last_name} onChange={set("last_name")} maxLength={80} autoComplete="family-name" className={FIELD} />
             </label>
           </div>
           <label className={LABEL}>

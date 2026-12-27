@@ -4,7 +4,7 @@ import { Icon } from "@/components/espace/Icon";
 import { PosterArt } from "@/components/espace/Poster";
 import { Progress } from "@/components/espace/Progress";
 import { BOX, PILL } from "@/components/espace/styles";
-import { requireProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
 import { FILTERS, matches, posterOf, TRACKS, type FilterId } from "@/lib/catalogue";
 import { getCatalog, type FormationSummary } from "@/lib/classroom";
 import { duration, euro } from "@/lib/format";
@@ -12,8 +12,8 @@ import { duration, euro } from "@/lib/format";
 export const metadata: Metadata = { title: "Salle de classe" };
 
 export default async function ClassePage({ searchParams }: PageProps<"/classe">) {
-  const profile = await requireProfile();
-  const { items, resume } = await getCatalog(profile.id);
+  const profile = await getCurrentProfile();
+  const { items, resume } = await getCatalog(profile?.id ?? null);
   const raw = (await searchParams).filtre;
   const filter: FilterId = FILTERS.some((f) => f.id === raw) ? (raw as FilterId) : "tout";
 

@@ -17,7 +17,7 @@ export default async function ConnexionPage({ searchParams }: PageProps<"/connex
     <>
       <div data-intro>
         <p className="mb-3 text-[0.8125rem] font-medium text-blue">Espace stagiaire</p>
-        <h1 className="text-[2rem] leading-[1.1] font-semibold text-ink sm:text-[2.25rem]">Bon retour parmi nous.</h1>
+        <h1 className="text-[2rem] leading-[1.1] font-semibold text-ink sm:text-[2.25rem]">Votre espace MJ FORM.</h1>
         <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">
           Vos formations, vos ateliers et votre progression vous attendent.
         </p>
@@ -36,16 +36,25 @@ export default async function ConnexionPage({ searchParams }: PageProps<"/connex
       )}
       {suite && !erreur && !auRevoir && (
         <Notice tone="info" className="mt-6">
-          Connectez-vous pour accéder à cette page : vous y serez ramené juste après.
+          Connectez-vous, ou créez votre espace en bas de page : vous serez ramené juste après à la page demandée.
         </Notice>
       )}
 
       <LoginForm suite={suite} />
 
-      <p data-intro className="mt-8 text-center text-[0.875rem] text-muted">
-        Pas encore de compte ?{" "}
-        <Link href="/inscription" className="font-semibold text-blue underline-offset-4 hover:underline">
+      <div data-intro className="mt-8 rounded-[var(--radius-card)] bg-blue-soft p-5 text-center">
+        <p className="text-[0.9375rem] font-semibold text-ink">Pas encore de compte ?</p>
+        <p className="mt-1 text-[0.875rem] text-ink-soft">Gratuit, en une minute : un email, un mot de passe, votre prénom.</p>
+        <Link
+          href={suite ? `/inscription?suite=${encodeURIComponent(suite)}` : "/inscription"}
+          className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-full bg-blue px-6 text-[0.9375rem] font-semibold text-white shadow-[0_8px_20px_-10px_rgb(0_113_227/0.8)] transition hover:bg-blue-deep active:scale-[0.98]"
+        >
           Créer mon espace
+        </Link>
+      </div>
+      <p data-intro className="mt-5 text-center text-[0.875rem] text-muted">
+        <Link href="/classe" className="font-medium text-blue underline-offset-4 hover:underline">
+          Voir les formations sans compte
         </Link>
       </p>
     </>

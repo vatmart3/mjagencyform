@@ -1,11 +1,16 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { dayKey } from "@/lib/format";
+import { PUBLIC_WORKSHOP, publicDb, VISIBLE_WORKSHOPS } from "@/lib/public-read";
 
 /* =====================================================================
    Calendrier : ateliers en présentiel (publiés, terminés ou annulés) et
    lives en ligne publiés. Les places restantes viennent UNIQUEMENT de
    workshop_seats_left : aucun chiffre inventé.
+
+   `userId` null = visiteur : seuls les ateliers publiés sont lus (colonnes
+   publiques, lib/public-read) ; les lives, réservés aux membres, restent
+   cachés.
    ===================================================================== */
 
 export type CalEvent = {
@@ -26,8 +31,7 @@ export type CalEvent = {
   replayLessonId: string | null;
 };
 
-const WORKSHOP_COLS =
-  "id, title, theme, description, starts_at, duration_minutes, location_name, address, price_cents, capacity, status";
+const WORKSHOP_COLS = PUBLIC_WORKSHOP;
 const LIVE_COLS = "id, title, description, starts_at, duration_minutes, join_url, replay_lesson_id, status";
 
 type WorkshopRow = {
@@ -90,10 +94,14 @@ const fromLive = (l: LiveRow): CalEvent => ({
   replayLessonId: l.replay_lesson_id,
 });
 
-const VISIBLE_WORKSHOPS = ["publie", "termine", "annule"];
+type Db = Awaited<ReturnType<typeof createClient>>;
+/** Membre : client à son nom (RLS). Visiteur : lecture serveur restreinte. */
+const reader = async (visitor: boolean): Promise<Db | null> =>
+  visitor ? (publicDb() as unknown as Db | null) : await createClient();
 
-async function between(fromIso: string, toIso: string, limit = 200) {
-  const supabase = await createClient();
+async function between(fromIso: string, toIso: string, limit = 200, visitor = false) {
+  const supabase = await reader(visitor);
+  if (!supabase) return [];
   const [{ data: w }, { data: l }] = await Promise.all([
     supabase
       .from("workshops")
@@ -103,14 +111,16 @@ async function between(fromIso: string, toIso: string, limit = 200) {
       .lt("starts_at", toIso)
       .order("starts_at")
       .limit(limit),
-    supabase
-      .from("live_sessions")
-      .select(LIVE_COLS)
-      .eq("status", "publiee")
-      .gte("starts_at", fromIso)
-      .lt("starts_at", toIso)
-      .order("starts_at")
-      .limit(limit),
+    visitor
+      ? Promise.resolve({ data: [] })
+      : supabase
+          .from("live_sessions")
+          .select(LIVE_COLS)
+          .eq("status", "publiee")
+          .gte("starts_at", fromIso)
+          .lt("starts_at", toIso)
+          .order("starts_at")
+          .limit(limit),
   ]);
   return [...((w ?? []) as WorkshopRow[]).map(fromWorkshop), ...((l ?? []) as LiveRow[]).map(fromLive)].sort((a, b) =>
     a.startsAt.localeCompare(b.startsAt),
@@ -118,12 +128,12 @@ async function between(fromIso: string, toIso: string, limit = 200) {
 }
 
 /** Les évènements d'un mois (heure de Paris), rangés par jour « AAAA-MM-JJ ». */
-export async function getMonth(year: number, month: number) {
+export async function getMonth(year: number, month: number, visitor = false) {
   const from = new Date(Date.UTC(year, month - 1, 1) - 86_400_000).toISOString();
   const to = new Date(Date.UTC(year, month, 1) + 86_400_000).toISOString();
   const prefix = `${year}-${String(month).padStart(2, "0")}-`;
   const byDay = new Map<string, CalEvent[]>();
-  for (const e of await between(from, to)) {
+  for (const e of await between(from, to, 200, visitor)) {
     const k = dayKey(new Date(e.startsAt));
     if (!k.startsWith(prefix)) continue;
     byDay.set(k, [...(byDay.get(k) ?? []), e]);
@@ -132,10 +142,10 @@ export async function getMonth(year: number, month: number) {
 }
 
 /** Les prochains rendez-vous (annulés exclus). */
-export async function getUpcoming(limit = 6) {
+export async function getUpcoming(limit = 6, visitor = false) {
   const now = new Date(Date.now() - 2 * 3600_000).toISOString();
   const far = new Date(Date.now() + 400 * 86_400_000).toISOString();
-  return (await between(now, far, limit))
+  return (await between(now, far, limit, visitor))
     .filter((e) => e.status !== "annule" && new Date(e.startsAt).getTime() + e.durationMinutes * 60_000 > Date.now())
     .slice(0, limit);
 }
@@ -147,10 +157,11 @@ export type EventDetail = CalEvent & {
   replayHref: string | null;
 };
 
-export async function getEvent(key: string, userId: string): Promise<EventDetail | null> {
+export async function getEvent(key: string, userId: string | null): Promise<EventDetail | null> {
   const m = /^([al])-([0-9a-f-]{36})$/i.exec(key);
-  if (!m) return null;
-  const supabase = await createClient();
+  if (!m || (!userId && m[1] !== "a")) return null;
+  const supabase = await reader(!userId);
+  if (!supabase) return null;
 
   if (m[1] === "a") {
     const { data } = await supabase
@@ -162,13 +173,15 @@ export async function getEvent(key: string, userId: string): Promise<EventDetail
     if (!data) return null;
     const [{ data: seats }, { data: booking }] = await Promise.all([
       supabase.rpc("workshop_seats_left", { p_workshop_id: m[2] }),
-      supabase
-        .from("workshop_bookings")
-        .select("status, attended")
-        .eq("workshop_id", m[2])
-        .eq("user_id", userId)
-        .neq("status", "annulee")
-        .maybeSingle(),
+      userId
+        ? supabase
+            .from("workshop_bookings")
+            .select("status, attended")
+            .eq("workshop_id", m[2])
+            .eq("user_id", userId)
+            .neq("status", "annulee")
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     return {
       ...fromWorkshop(data as WorkshopRow),
@@ -182,6 +195,7 @@ export async function getEvent(key: string, userId: string): Promise<EventDetail
   const { data } = await supabase.from("live_sessions").select(LIVE_COLS).eq("id", m[2]).eq("status", "publiee").maybeSingle();
   if (!data) return null;
   const live = fromLive(data as LiveRow);
+  if (!userId) return null;
   const [{ data: rsvp }, replay] = await Promise.all([
     supabase.from("live_rsvps").select("live_id").eq("live_id", live.id).eq("user_id", userId).maybeSingle(),
     live.replayLessonId

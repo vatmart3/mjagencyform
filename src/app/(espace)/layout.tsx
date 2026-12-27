@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SpaceHeader } from "@/components/espace/SpaceHeader";
 import { LEGAL_LINKS } from "@/lib/legal";
-import { requireProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,9 +9,15 @@ import { createClient } from "@/lib/supabase/server";
  * Le cadre de l'espace membre : en-tête avec les cinq sections
  * (Communauté, Salle de classe, Calendrier, Membres, À propos) et, sur
  * téléphone, un dock en bas d'écran.
+ *
+ * Un visiteur (non connecté) n'arrive ici que sur les pages vitrine
+ * ouvertes par le proxy (formations, dates, à propos) : il voit un
+ * en-tête réduit avec « Se connecter ». Chaque page privée appelle
+ * elle-même requireProfile.
  */
 export default async function EspaceLayout({ children }: LayoutProps<"/">) {
-  const profile = await requireProfile();
+  const profile = await getCurrentProfile();
+  if (!profile) return <Frame me={null}>{children}</Frame>;
   const supabase = await createClient();
 
   // Présence (« en ligne ») : la fonction n'écrit qu'une fois par minute.
@@ -32,6 +38,10 @@ export default async function EspaceLayout({ children }: LayoutProps<"/">) {
     inviteUrl: `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`,
   };
 
+  return <Frame me={me}>{children}</Frame>;
+}
+
+function Frame({ me, children }: { me: React.ComponentProps<typeof SpaceHeader>["me"]; children: React.ReactNode }) {
   return (
     <div className="min-h-svh bg-[#f7f7f9]">
       <SpaceHeader me={me} />

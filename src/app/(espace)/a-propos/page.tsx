@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Icon, type IconName } from "@/components/espace/Icon";
 import { SpaceCard } from "@/components/espace/SpaceCard";
 import { BOX, PILL } from "@/components/espace/styles";
-import { requireProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
+import { publicDb } from "@/lib/public-read";
 import { getSpaceStats, upcoming } from "@/lib/community";
 import { siteUrl, vitrineUrl } from "@/lib/env";
 import { euro } from "@/lib/format";
@@ -35,10 +36,11 @@ const TABS: [IconName, string, string][] = [
 ];
 
 export default async function AProposPage() {
-  const profile = await requireProfile();
-  const supabase = await createClient();
+  const profile = await getCurrentProfile();
+  // Visiteur : lecture serveur des seules colonnes publiques (lib/public-read).
+  const supabase = profile ? await createClient() : (publicDb() as unknown as Awaited<ReturnType<typeof createClient>>);
   const [stats, { data: formations }, { data: workshop }] = await Promise.all([
-    getSpaceStats(),
+    profile ? getSpaceStats() : Promise.resolve(null),
     supabase
       .from("formations")
       .select("id, title, subtitle, price_online_cents")
@@ -96,10 +98,12 @@ export default async function AProposPage() {
             <Icon name="lock" size={17} />
             Espace privé
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Icon name="membres" size={17} />
-            {stats.members} membre{stats.members > 1 ? "s" : ""}
-          </span>
+          {stats && (
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="membres" size={17} />
+              {stats.members} membre{stats.members > 1 ? "s" : ""}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <Icon name="pin" size={17} />
             Sète, Bassin de Thau
@@ -199,10 +203,12 @@ export default async function AProposPage() {
         </div>
       </article>
 
-      <SpaceCard
-        isAdmin={profile.role === "admin"}
-        inviteUrl={`${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`}
-      />
+      {profile && (
+        <SpaceCard
+          isAdmin={profile.role === "admin"}
+          inviteUrl={`${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`}
+        />
+      )}
     </div>
   );
 }

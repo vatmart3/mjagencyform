@@ -405,22 +405,33 @@ reset role;
 -- =====================================================================
 -- ARRIVÉES ANNONCÉES DANS LA COMMUNAUTÉ
 -- =====================================================================
-select tests.ok('bienvenue : rien tant que l''adresse n''est pas confirmée',
-  not exists (select 1 from public.posts where category = 'bienvenue'));
-
--- Chemin 1 : compte créé déjà confirmé. Chemin 2 : confirmé après coup.
+-- Depuis « arrivée au choix » : rien n'est publié tout seul, le membre
+-- choisit d'annoncer son arrivée (announce_arrival).
 insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000d1', 'ines@test.fr',
    '{"first_name":"Inès","last_name":"Roux","company":"Fleurs du Quai"}', now());
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000d2', 'marc@test.fr', '{"first_name":"Marc","last_name":"Petit"}');
-select tests.ok('bienvenue : publiée dès l''inscription confirmée',
-  (select count(*) from public.posts where category = 'bienvenue') = 1);
 update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000d2';
-update auth.users set email_confirmed_at = null where id = '00000000-0000-0000-0000-0000000000d2';
-update auth.users set email_confirmed_at = now() where id = '00000000-0000-0000-0000-0000000000d2';
-select tests.ok('bienvenue : une seule par membre, même confirmé deux fois',
-  (select count(*) from public.posts where author_id = '00000000-0000-0000-0000-0000000000d2') = 1);
+select tests.ok('bienvenue : rien n''est publié tout seul à l''inscription',
+  not exists (select 1 from public.posts where category = 'bienvenue'));
+
+set role anon;
+select tests.ok('bienvenue : un visiteur ne peut pas annoncer d''arrivée',
+  tests.refused($$select public.announce_arrival()$$));
+reset role;
+
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000d1');
+select tests.ok('bienvenue : publiée quand le membre le choisit', public.announce_arrival());
+select tests.ok('bienvenue : une seule par membre, même demandée deux fois',
+  public.announce_arrival()
+  and (select count(*) from public.posts where author_id = '00000000-0000-0000-0000-0000000000d1') = 1);
+select tests.as_user('00000000-0000-0000-0000-0000000000d2');
+select public.announce_arrival();
+select tests.as_user('00000000-0000-0000-0000-0000000000a1');
+select tests.ok('bienvenue : pas d''arrivée pour l''équipe', not public.announce_arrival());
+reset role;
 select tests.ok('bienvenue : les numéros se suivent',
   (select array_agg(member_no order by member_no) from public.posts where category = 'bienvenue') = array[3, 4]);
 select tests.ok('bienvenue : un mot d''accueil au prénom, différent d''une arrivée à l''autre',
@@ -429,14 +440,6 @@ select tests.ok('bienvenue : un mot d''accueil au prénom, différent d''une arr
      from public.posts where category = 'bienvenue'));
 select tests.ok('bienvenue : ni nom complet, ni entreprise, ni email',
   not exists (select 1 from public.posts where category = 'bienvenue' and title || body ~* 'Roux|Fleurs|@'));
-
--- Une annonce qui échoue ne bloque pas l'inscription.
-alter table public.posts add constraint panne check (title not like 'Panne%');
-insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
-  ('00000000-0000-0000-0000-0000000000d3', 'panne@test.fr', '{"first_name":"Panne","last_name":"X"}', now());
-select tests.ok('bienvenue : une panne n''empêche pas de s''inscrire',
-  exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d3'));
-alter table public.posts drop constraint panne;
 
 set role authenticated;
 select tests.as_user('00000000-0000-0000-0000-0000000000d1');
@@ -506,6 +509,51 @@ select tests.ok('pdf : 3 au plus',
 select tests.ok('pdf : un commentaire vide sans pièce jointe est refusé',
   tests.rejected($$insert into public.post_replies (post_id, author_id, body)
     select id, '00000000-0000-0000-0000-0000000000b1', '' from public.posts where title = 'Mon devis'$$));
+reset role;
+
+-- =====================================================================
+-- VISITEURS : les pages vitrine ne passent PAS par la base au nom du
+-- visiteur. Le rôle anonyme ne lit rien de privé.
+-- =====================================================================
+select set_config('request.jwt.claims', '', false), set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select tests.ok('visiteur : aucun contenu de leçon', tests.refused('select * from public.lesson_contents'));
+select tests.ok('visiteur : aucune ressource de leçon', tests.refused('select * from public.lesson_resources'));
+select tests.ok('visiteur : aucun profil', tests.refused('select * from public.profiles'));
+select tests.ok('visiteur : aucun message de la communauté', tests.refused('select * from public.posts'));
+select tests.ok('visiteur : aucun commentaire', tests.refused('select * from public.post_replies'));
+select tests.ok('visiteur : aucun achat', tests.refused('select * from public.purchases'));
+select tests.ok('visiteur : aucune réservation', tests.refused('select * from public.workshop_bookings'));
+reset role;
+
+-- =====================================================================
+-- CODE DE PARRAINAGE SAISI APRÈS L'INSCRIPTION
+-- =====================================================================
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000e1', 'zoe@test.fr', '{"first_name":"Zoé"}', now()),
+  ('00000000-0000-0000-0000-0000000000e2', 'paul@test.fr', '{"first_name":"Paul"}', now());
+update public.profiles set created_at = now() - interval '40 days' where id = '00000000-0000-0000-0000-0000000000e2';
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000e1');
+select tests.ok('parrain : code inconnu refusé', public.set_my_referrer('NIMPORTE-QUOI') = 'inconnu');
+select tests.ok('parrain : pas soi-même',
+  public.set_my_referrer((select referral_code from public.profiles where id = '00000000-0000-0000-0000-0000000000e1')) = 'soi-meme');
+update public.profiles set referred_by = '00000000-0000-0000-0000-0000000000b1' where id = '00000000-0000-0000-0000-0000000000e1';
+select tests.ok('parrain : toujours impossible à changer à la main',
+  (select referred_by is null from public.profiles where id = '00000000-0000-0000-0000-0000000000e1'));
+reset role;
+select set_config('test.code_lea', (select referral_code from public.profiles where id = '00000000-0000-0000-0000-0000000000b1'), false);
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000e1');
+select tests.ok('parrain : code d''un membre accepté', public.set_my_referrer(lower(current_setting('test.code_lea'))) = 'ok');
+select tests.ok('parrain : une seule fois', public.set_my_referrer(current_setting('test.code_lea')) = 'deja');
+select tests.as_user('00000000-0000-0000-0000-0000000000e2');
+select tests.ok('parrain : pas après 30 jours', public.set_my_referrer(current_setting('test.code_lea')) = 'trop-tard');
+reset role;
+select tests.ok('parrain : enregistré pour le bon membre',
+  (select referred_by = '00000000-0000-0000-0000-0000000000b1' from public.profiles where id = '00000000-0000-0000-0000-0000000000e1'));
+set role anon;
+select tests.ok('parrain : fermé aux visiteurs', tests.refused($$select public.set_my_referrer('X')$$));
 reset role;
 
 select 'TOUS LES TESTS PASSENT';

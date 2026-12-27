@@ -12,7 +12,8 @@ import { createClient } from "@/lib/supabase/server";
 
 const identity = z.object({
   first_name: z.string().trim().min(1, "Indiquez votre prénom.").max(80, "Prénom : 80 caractères maximum."),
-  last_name: z.string().trim().min(1, "Indiquez votre nom.").max(80, "Nom : 80 caractères maximum."),
+  // Facultatif : l'inscription ne demande que le prénom.
+  last_name: z.string().trim().max(80, "Nom : 80 caractères maximum."),
   company: z.string().trim().max(160, "Entreprise : 160 caractères maximum."),
 });
 
@@ -53,4 +54,33 @@ export async function setAvatar(path: string | null): Promise<{ ok: boolean; mes
   }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Code de parrainage saisi après l'inscription (une fois, dans les 30 jours). */
+export async function saveReferrer(_: ActionState, fd: FormData): Promise<ActionState> {
+  await requireProfile();
+  const code = String(fd.get("code") ?? "").trim().toUpperCase();
+  if (!/^[A-Z0-9-]{3,20}$/.test(code)) return { status: "error", message: "Ce code ne ressemble pas à un code de parrainage." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_my_referrer", { p_code: code });
+  if (error) return { status: "error", message: "Le code n’a pas pu être enregistré. Réessayez." };
+  const messages: Record<string, ActionState> = {
+    ok: { status: "success", message: "Merci ! Votre parrain est enregistré.", nonce: Date.now() },
+    deja: { status: "error", message: "Votre parrain est déjà enregistré." },
+    inconnu: { status: "error", message: "Code inconnu. Vérifiez-le auprès de la personne qui vous a invité." },
+    "soi-meme": { status: "error", message: "C’est votre propre code : il sert à inviter les autres." },
+    "trop-tard": { status: "error", message: "Le code se saisit dans les 30 jours qui suivent l’inscription." },
+  };
+  revalidatePath("/profil");
+  return messages[String(data)] ?? { status: "error", message: "Le code n’a pas pu être enregistré." };
+}
+
+/** Le membre choisit d'annoncer son arrivée dans la communauté. */
+export async function announceArrival(): Promise<{ ok: boolean }> {
+  await requireProfile();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("announce_arrival");
+  if (error) console.error("arrivée", error.message);
+  revalidatePath("/", "layout");
+  return { ok: data === true };
 }

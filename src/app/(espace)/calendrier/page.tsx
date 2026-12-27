@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/espace/Icon";
 import { BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
-import { requireProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
 import { getEvent, getMonth, getUpcoming, type CalEvent, type EventDetail } from "@/lib/calendar";
 import { cap1, dayKey, duration, euro, hour, longDate } from "@/lib/format";
 import { rsvpLive } from "./actions";
@@ -29,14 +29,15 @@ const shift = (y: number, m: number, d: number): [number, number] => {
 };
 
 export default async function CalendrierPage({ searchParams }: PageProps<"/calendrier">) {
-  const profile = await requireProfile();
+  const profile = await getCurrentProfile();
+  const visitor = !profile;
   const sp = await searchParams;
   const [year, month] = parseMonth(sp.mois);
   const mois = monthParam(year, month);
 
-  const [byDay, upcoming] = await Promise.all([getMonth(year, month), getUpcoming(6)]);
+  const [byDay, upcoming] = await Promise.all([getMonth(year, month, visitor), getUpcoming(6, visitor)]);
   const selectedKey = typeof sp.ev === "string" ? sp.ev : (upcoming[0]?.key ?? null);
-  const detail = selectedKey ? await getEvent(selectedKey, profile.id) : null;
+  const detail = selectedKey ? await getEvent(selectedKey, profile?.id ?? null) : null;
 
   const first = new Date(Date.UTC(year, month - 1, 1));
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -53,7 +54,9 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
       <header className="mb-6 max-w-[44em]">
         <h1 className="text-[clamp(1.7rem,3vw,2.1rem)] font-semibold tracking-[-0.02em]">Calendrier</h1>
         <p className="mt-1.5 text-[16px] text-muted">
-          Les ateliers en présentiel à Sète, en petit groupe, et les lives en ligne réservés aux membres.
+          {visitor
+            ? "Les ateliers en présentiel à Sète, en petit groupe."
+            : "Les ateliers en présentiel à Sète, en petit groupe, et les lives en ligne réservés aux membres."}
         </p>
       </header>
 
@@ -118,10 +121,10 @@ export default async function CalendrierPage({ searchParams }: PageProps<"/calen
               <i className="size-3 rounded-[4px] bg-ink" />
               Atelier en présentiel
             </span>
-            <span className="inline-flex items-center gap-2">
+            {!visitor && <span className="inline-flex items-center gap-2">
               <i className="size-3 rounded-[4px] bg-blue sm:bg-blue-soft sm:shadow-[inset_0_0_0_1px_var(--color-blue)]" />
               Live en ligne
-            </span>
+            </span>}
           </div>
         </section>
 

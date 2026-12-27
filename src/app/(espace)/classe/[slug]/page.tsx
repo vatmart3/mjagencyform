@@ -8,7 +8,7 @@ import { posterOf } from "@/lib/catalogue";
 import { Icon } from "@/components/espace/Icon";
 import { Progress } from "@/components/espace/Progress";
 import { BACK, BOX, BTN, BTN2, PILL } from "@/components/espace/styles";
-import { requireProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
 import { getFormation, lessonNumbers, moduleNumber, workbookHref } from "@/lib/classroom";
 import { upcoming } from "@/lib/community";
 import { cahierCover, type CahierCover } from "@/lib/covers";
@@ -23,20 +23,20 @@ export async function generateMetadata({ params }: PageProps<"/classe/[slug]">):
 }
 
 export default async function FormationPage({ params, searchParams }: PageProps<"/classe/[slug]">) {
-  const profile = await requireProfile();
+  const profile = await getCurrentProfile();
   const { slug } = await params;
   const sp = await searchParams;
   if (!SLUG.test(slug)) notFound();
-  const data = await getFormation(slug, profile.id);
+  const data = await getFormation(slug, profile?.id ?? null);
   if (!data) notFound();
   const { formation: f, hasAccess, completed, workshop } = data;
 
-  // Ouvrir une formation mène directement à la vue leçon (sommaire + contenu) :
-  // la leçon à reprendre si l'élève a la formation, sinon la leçon d'essai.
-  // ?programme=1 garde l'ancienne page de présentation.
-  if (sp.programme !== "1") {
+  // L'élève qui a la formation va directement à sa leçon (sommaire +
+  // contenu). Les autres, visiteurs compris, voient la présentation.
+  // ?programme=1 garde la présentation pour tout le monde.
+  if (sp.programme !== "1" && hasAccess) {
     const first = f.modules[0]?.lessons[0] ?? null;
-    const target = hasAccess ? (data.resumeLesson ?? first) : (data.previewLesson ?? first);
+    const target = data.resumeLesson ?? first;
     if (target) {
       const keep = new URLSearchParams();
       for (const k of ["achat", "cahier"] as const) {
@@ -51,7 +51,10 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const numbers = lessonNumbers(f);
   const workbook = hasAccess ? workbookHref(f) : null;
   const onSale = await isOnSale(f.id);
+  // Un visiteur crée son compte avant d'ouvrir une leçon, puis revient où il était.
+  const gate = (href: string) => (profile ? href : `/inscription?suite=${encodeURIComponent(href)}`);
   const canBuy =
+    !!profile &&
     !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && onSale && stripeReady();
 
   const cover = cahierCover(f.slug);
@@ -99,7 +102,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                   <BuyForm slug={f.slug} label={`Acheter en ligne · ${euro(f.price_online_cents!)}`} />
                 )}
                 {data.previewLesson && (
-                  <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={`${canBuy ? BTN2 : BTN} w-full`}>
+                  <Link href={gate(`/classe/${f.slug}/${data.previewLesson.id}`)} className={`${canBuy ? BTN2 : BTN} w-full`}>
                     Voir la leçon d’essai
                   </Link>
                 )}
@@ -152,7 +155,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                       <li key={l.id}>
                         {open ? (
                           <Link
-                            href={`/classe/${f.slug}/${l.id}`}
+                            href={gate(`/classe/${f.slug}/${l.id}`)}
                             className="-mx-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition hover:bg-mist"
                           >
                             {row}
@@ -175,6 +178,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
         notices={notices}
         buyPanel={buyPanel}
         lessonList={lessonList}
+        gate={gate}
       />
     );
   }
@@ -297,7 +301,9 @@ function CahierLayout({
   notices,
   buyPanel,
   lessonList,
+  gate,
 }: {
+  gate: (href: string) => string;
   cover: CahierCover;
   data: FormationData;
   workbook: string | null;
@@ -359,7 +365,7 @@ function CahierLayout({
               <Icon name="arrow" size={16} />
             </a>
             {data.previewLesson && (
-              <Link href={`/classe/${f.slug}/${data.previewLesson.id}`} className={GLASS}>
+              <Link href={gate(`/classe/${f.slug}/${data.previewLesson.id}`)} className={GLASS}>
                 Voir la leçon d’essai
               </Link>
             )}
