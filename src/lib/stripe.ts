@@ -20,23 +20,35 @@ export function stripeReady() {
   );
 }
 
-type CheckoutInput = {
+/** Adresse de l'API Stripe. STRIPE_API_BASE ne sert qu'au banc d'essai local. */
+const API = () => (process.env.STRIPE_API_BASE || "https://api.stripe.com").replace(/\/$/, "");
+
+export type CheckoutInput = {
   purchaseId: string;
   userId: string;
-  formationId: string;
-  slug: string;
-  title: string;
-  amountCents: number;
   email: string;
+  /** Produit du catalogue Stripe : `mjform_<slug>` (formation ou pack). */
+  productSlug: string;
+  /** Prix du catalogue à utiliser : en ligne ou présentiel. */
+  mode: "en_ligne" | "presentiel";
+  /** Nom affiché si le produit n'existe pas encore dans Stripe. */
+  fallbackName: string;
+  amountCents: number;
   successUrl: string;
   cancelUrl: string;
   /** Date de la case « CGV + accès immédiat » cochée avant le paiement. */
   consentAt: string;
+  /** Texte rappelé sous le bouton « Payer ». */
+  consentText: string;
+  /** Métadonnées lues par le webhook (kind, formation_id, pack_id, booking_id…). */
+  metadata: Record<string, string>;
+  /** Durée de vie de la session (30 min minimum chez Stripe). Par défaut : 24 h. */
+  expiresInMinutes?: number;
 };
 
 const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
   try {
-    const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+    const res = await fetch(`${API()}/v1/${path}`, {
       headers: { Authorization: `Bearer ${key}` },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
@@ -49,14 +61,14 @@ const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
 
 /**
  * Ligne de commande du paiement. Priorité au prix du catalogue Stripe
- * (lookup_key `mjform_<slug>_en_ligne`, créé par `npm run stripe:catalogue`),
+ * (lookup_key `mjform_<slug>_<mode>`, créé par `npm run stripe:catalogue`),
  * mais seulement s'il vaut exactement le montant de la base : le client paie
  * toujours le prix affiché sur le site. Sinon, prix à la volée rattaché au
  * produit `mjform_<slug>` s'il existe.
  */
 async function lineItem(key: string, input: CheckoutInput): Promise<Record<string, string>> {
-  const productId = `mjform_${input.slug}`;
-  const lookup = `${productId}_en_ligne`;
+  const productId = `mjform_${input.productSlug}`;
+  const lookup = `${productId}_${input.mode}`;
   const [prices, product] = await Promise.all([
     stripeGet<{ data: { id: string; active: boolean; currency: string; unit_amount: number | null; type: string; product: string }[] }>(
       key,
@@ -87,12 +99,24 @@ async function lineItem(key: string, input: CheckoutInput): Promise<Record<strin
   };
   return product?.active
     ? { ...base, "line_items[0][price_data][product]": productId }
-    : { ...base, "line_items[0][price_data][product_data][name]": `Formation « ${input.title} »` };
+    : { ...base, "line_items[0][price_data][product_data][name]": input.fallbackName };
 }
 
 export async function createCheckoutSession(input: CheckoutInput): Promise<{ id: string; url: string } | null> {
   const key = stripeSecretKey();
   if (!key) return null;
+  const meta: Record<string, string> = {};
+  for (const [k, v] of Object.entries({
+    ...input.metadata,
+    purchase_id: input.purchaseId,
+    user_id: input.userId,
+    // Preuve de l'accord donné avant le paiement, gardée dans le dossier Stripe.
+    cgv_version: CGV_VERSION,
+    acces_immediat_renonciation_retractation: input.consentAt,
+  })) {
+    meta[`metadata[${k}]`] = v;
+    meta[`payment_intent_data[metadata][${k}]`] = v;
+  }
   const form = new URLSearchParams({
     mode: "payment",
     locale: "fr",
@@ -105,20 +129,13 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
     // Toujours en euros : pas de conversion automatique dans la devise du
     // visiteur (« Adaptive Pricing »), le client paie le prix affiché.
     "adaptive_pricing[enabled]": "false",
-    "metadata[purchase_id]": input.purchaseId,
-    "metadata[user_id]": input.userId,
-    "metadata[formation_id]": input.formationId,
-    "payment_intent_data[metadata][purchase_id]": input.purchaseId,
-    // Preuve de l'accord donné avant le paiement, gardée dans le dossier
-    // Stripe du paiement, et rappel sous le bouton « Payer ».
-    "metadata[cgv_version]": CGV_VERSION,
-    "metadata[acces_immediat_renonciation_retractation]": input.consentAt,
-    "payment_intent_data[metadata][cgv_version]": CGV_VERSION,
-    "payment_intent_data[metadata][acces_immediat_renonciation_retractation]": input.consentAt,
-    "custom_text[submit][message]":
-      "Vous avez accepté les conditions générales de vente et demandé l'accès immédiat à la formation : vous renoncez ainsi à votre droit de rétractation.",
+    ...meta,
+    "custom_text[submit][message]": input.consentText,
+    ...(input.expiresInMinutes
+      ? { expires_at: String(Math.floor(Date.now() / 1000) + Math.max(30, input.expiresInMinutes) * 60) }
+      : {}),
   });
-  const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+  const res = await fetch(`${API()}/v1/checkout/sessions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
@@ -134,6 +151,22 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
   }
   const json = (await res.json()) as { id: string; url: string };
   return json.url ? { id: json.id, url: json.url } : null;
+}
+
+/** Ferme une session Checkout encore ouverte (paiement remplacé par un nouveau). Sans effet si elle est déjà close. */
+export async function expireCheckoutSession(id: string): Promise<void> {
+  const key = stripeSecretKey();
+  if (!key) return;
+  try {
+    await fetch(`${API()}/v1/checkout/sessions/${encodeURIComponent(id)}/expire`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    // Sans conséquence : la session expire seule, et le webhook vérifie la place.
+  }
 }
 
 /** Vérifie l'en-tête Stripe-Signature (HMAC-SHA256, tolérance 5 minutes). */

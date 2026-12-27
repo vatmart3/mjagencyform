@@ -621,4 +621,62 @@ set role anon;
 select tests.ok('alertes : fermées au rôle visiteur', tests.refused('select * from public.alertes'));
 reset role;
 
+-- =====================================================================
+-- ACHAT : pack, places d'atelier (jamais de surréservation), souhaits
+-- =====================================================================
+select tests.ok('pack : le Pack Démarrage réunit les formations 1 et 3',
+  (select array_agg(f.number::int order by pf.position) from public.pack_formations pf
+     join public.packs p on p.id = pf.pack_id join public.formations f on f.id = pf.formation_id
+   where p.slug = 'pack-demarrage') = array[1, 3]);
+insert into public.purchases (user_id, kind, pack_id, amount_cents)
+select '00000000-0000-0000-0000-0000000000c1', 'pack', id, 17900 from public.packs where slug = 'pack-demarrage';
+select tests.ok('pack : un achat de type pack s''enregistre', exists (select 1 from public.purchases where kind = 'pack'));
+select tests.ok('pack : un achat pack sans pack est refusé',
+  tests.rejected($$insert into public.purchases (user_id, kind, amount_cents) values ('00000000-0000-0000-0000-0000000000c1', 'pack', 100)$$));
+
+-- Un atelier d'une seule place.
+insert into public.workshops (slug, title, starts_at, price_cents, capacity, status)
+values ('derniere-place', 'Atelier une place', now() + interval '10 days', 9900, 1, 'publie');
+create temp table hold1 as
+  select * from public.hold_workshop_seat((select id from public.workshops where slug = 'derniere-place'), '00000000-0000-0000-0000-0000000000b1');
+select tests.ok('atelier : la première personne bloque la dernière place', (select booking_id from hold1) is not null);
+select tests.ok('atelier : places restantes = 0 pendant le blocage',
+  public.workshop_seats_left((select id from public.workshops where slug = 'derniere-place')) = 0);
+create function pg_temp.hold_fails(p_user uuid) returns text language plpgsql as $$
+begin
+  perform public.hold_workshop_seat((select id from public.workshops where slug = 'derniere-place'), p_user);
+  return 'ok';
+exception when raise_exception then return sqlerrm;
+end $$;
+select tests.ok('atelier : la seconde personne trouve l''atelier complet',
+  pg_temp.hold_fails('00000000-0000-0000-0000-0000000000c1') = 'complet');
+-- La première abandonne : le blocage expire, la place se libère.
+update public.workshop_bookings set hold_expires_at = now() - interval '1 minute' where id = (select booking_id from hold1);
+select tests.ok('atelier : après expiration, la place revient',
+  public.workshop_seats_left((select id from public.workshops where slug = 'derniere-place')) = 1);
+create temp table hold2 as
+  select * from public.hold_workshop_seat((select id from public.workshops where slug = 'derniere-place'), '00000000-0000-0000-0000-0000000000c1');
+select tests.ok('atelier : la seconde personne peut alors réserver', (select booking_id from hold2) is not null);
+select tests.ok('atelier : paiement de la seconde → confirmée', public.confirm_workshop_booking((select booking_id from hold2)));
+select tests.ok('atelier : paiement tardif de la première → refusé, jamais de surréservation',
+  not public.confirm_workshop_booking((select booking_id from hold1)));
+select tests.ok('atelier : une seule réservation confirmée',
+  (select count(*) from public.workshop_bookings b join public.workshops w on w.id = b.workshop_id
+   where w.slug = 'derniere-place' and b.status = 'confirmee') = 1);
+select tests.ok('atelier : déjà inscrite → refus',
+  pg_temp.hold_fails('00000000-0000-0000-0000-0000000000c1') = 'deja-inscrit');
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+select tests.ok('atelier : un membre ne bloque pas une place lui-même',
+  tests.refused($$select public.hold_workshop_seat((select id from public.workshops where slug = 'derniere-place'), '00000000-0000-0000-0000-0000000000b1')$$));
+select tests.ok('souhaits : invisibles d''un membre', (select count(*) from public.creneaux_souhaites) = 0);
+reset role;
+insert into public.creneaux_souhaites (creneau, email) values ('lundi-soir', 'a@test.fr');
+select tests.ok('souhaits : un seul par email et par créneau',
+  tests.duplicate($$insert into public.creneaux_souhaites (creneau, email) values ('lundi-soir', 'A@test.fr')$$));
+set role anon;
+select tests.ok('packs et souhaits : fermés au rôle visiteur',
+  tests.refused('select * from public.packs') and tests.refused('select * from public.creneaux_souhaites'));
+reset role;
+
 select 'TOUS LES TESTS PASSENT';

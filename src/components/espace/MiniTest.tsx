@@ -74,7 +74,7 @@ export function recommend(a: Required<Answers>, f1: Pick | null, f3: Pick | null
       title: "Le Pack Démarrage",
       subtitle: [f1, f3].filter(Boolean).map((f) => `Formation ${f!.number} · ${f!.title}`).join(" + "),
       reason: `Vous débutez avec l’IA : la formation 1 vous apprend à bien lui parler, la formation 3 l’applique tout de suite à ${TACHE[a.temps]}.`,
-      href: "/classe#pack-demarrage",
+      href: "/classe/bases-ia-pour-de-vrai#pack-demarrage",
       cta: "Voir le pack",
     };
   }

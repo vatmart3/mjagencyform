@@ -11,10 +11,10 @@ export default function CgvPage() {
   return (
     <LegalDoc
       title="Conditions générales de vente"
-      updated="16 décembre 2026"
+      updated="27 décembre 2026"
       intro={
         <p className="!mt-0">
-          Les présentes conditions s’appliquent à tout achat d’une formation en ligne sur l’Espace MJ FORM. Elles sont
+          Les présentes conditions s’appliquent à tout achat sur l’Espace MJ FORM : formation en ligne, pack de formations ou place à un atelier à Sète. Elles sont
           acceptées en cochant la case prévue avant le paiement. La version applicable est celle en ligne au jour de
           la commande.
         </p>
@@ -43,12 +43,17 @@ export default function CgvPage() {
                 niveau et le prix de chaque formation sont présentés sur sa page avant l’achat.
               </p>
               <p>
-                Une leçon d’essai est accessible gratuitement à tout membre inscrit, pour découvrir la formation avant
-                de l’acheter.
+                Certaines formations proposent une leçon gratuite, ouverte après la création d’un compte gratuit, pour
+                découvrir la formation avant de l’acheter. Sa présence est indiquée sur la page de la formation.
               </p>
               <p>
-                Les ateliers en présentiel à Sète font l’objet d’une réservation et de conditions propres, communiquées
-                au moment de l’inscription ; ils ne sont pas régis par les présentes conditions.
+                Un pack réunit plusieurs formations en ligne pour un prix unique (par exemple le Pack Démarrage :
+                formations 1 et 3). Son contenu et son prix sont indiqués sur sa page. L’achat d’un pack ouvre l’accès
+                à chacune de ses formations, dans les conditions décrites ci-dessous.
+              </p>
+              <p>
+                MJ FORM organise aussi des ateliers en présentiel à Sète, à date fixe et en petit groupe. Leur
+                réservation suit les mêmes conditions, complétées par l’article « Ateliers à Sète ».
               </p>
             </>
           ),
@@ -82,10 +87,10 @@ export default function CgvPage() {
             <>
               <p>Pour commander, vous :</p>
               <ul>
-                <li>choisissez la formation et cliquez sur le bouton d’achat ;</li>
+                <li>choisissez la formation, le pack ou la date d’atelier, et cliquez sur le bouton d’achat ;</li>
                 <li>
-                  cochez la case par laquelle vous acceptez les présentes conditions et demandez l’accès immédiat à la
-                  formation (voir l’article « Droit de rétractation ») ;
+                  cochez la case par laquelle vous acceptez les présentes conditions et, pour une formation ou un pack
+                  en ligne, demandez l’accès immédiat (voir l’article « Droit de rétractation ») ;
                 </li>
                 <li>payez par carte bancaire sur la page sécurisée de notre prestataire Stripe.</li>
               </ul>
@@ -138,6 +143,46 @@ export default function CgvPage() {
                 Les mêmes règles s’appliquent aux professionnels employant cinq salariés au plus qui achètent une
                 formation n’entrant pas dans le champ de leur activité principale (article L221-3 du Code de la
                 consommation).
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "garantie-14-jours",
+          title: "Satisfait ou remboursé pendant 14 jours",
+          body: (
+            <>
+              <p>
+                Pour une formation ou un pack acheté en ligne : si vous n’êtes pas convaincu, écrivez-nous à {mail} dans
+                les 14 jours qui suivent l’achat. Nous vous remboursons la totalité du prix payé, sans avoir à vous
+                justifier, sur le moyen de paiement utilisé, dans les 14 jours suivant votre demande.
+              </p>
+              <p>
+                Le remboursement ferme l’accès à la formation achetée (pour un pack : à toutes ses formations). Cette
+                garantie commerciale s’ajoute à vos droits légaux ; elle ne remet pas en cause la renonciation au droit
+                de rétractation décrite ci-dessus.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "ateliers",
+          title: "Ateliers à Sète",
+          body: (
+            <>
+              <p>
+                La page de chaque formation indique les prochaines dates, le lieu, la durée, le prix et le nombre de
+                places réellement restantes. Pendant le paiement, votre place est gardée 30 minutes ; si le paiement
+                n’aboutit pas dans ce délai, elle est libérée. La réservation est confirmée dès le paiement accepté.
+              </p>
+              <p>
+                Vous pouvez annuler votre réservation en écrivant à {mail} dans les 14 jours qui suivent le paiement,
+                tant que l’atelier n’a pas commencé : vous êtes alors remboursé intégralement.
+              </p>
+              <p>
+                Si MJ FORM doit annuler un atelier (nombre de participants insuffisant, empêchement des formateurs),
+                vous êtes prévenu par email et remboursé intégralement, ou, si vous le préférez, inscrit à une autre
+                date.
               </p>
             </>
           ),

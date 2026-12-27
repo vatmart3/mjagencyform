@@ -12,6 +12,8 @@
  * et deux prix en euros, paiement unique, repérés par leur lookup_key :
  *   mjform_<slug>_en_ligne    (prix par défaut du produit)
  *   mjform_<slug>_presentiel
+ * Pour chaque pack publié (aujourd'hui le Pack Démarrage) : un produit
+ * `mjform_<slug>` et ses deux prix, sur le même modèle.
  * La base est la source de vérité : le script ne la modifie jamais. Il
  * s'arrête si elle ne correspond pas au tableau ci-dessous. Relancé, il
  * ne crée aucun doublon ; si un montant change, il crée un nouveau prix
@@ -42,6 +44,13 @@ const ATTENDU: { n: number; slug: string; titre: string; enLigne: number; presen
   { n: 15, slug: "apprendre-creer-transmettre", titre: "Apprendre, créer, transmettre", enLigne: 49, presentiel: 39 },
   { n: 16, slug: "se-proteger-ere-ia", titre: "Se protéger à l'ère de l'IA", enLigne: 49, presentiel: 39 },
 ];
+
+const PACKS_ATTENDUS: { slug: string; titre: string; enLigne: number; presentiel: number; formations: string[] }[] = [
+  { slug: "pack-demarrage", titre: "Pack Démarrage", enLigne: 179, presentiel: 129, formations: ["bases-ia-pour-de-vrai", "bases-ia-commerce"] },
+];
+
+/** Adresse de l'API Stripe : modifiable seulement pour un banc d'essai local (jamais en production). */
+const STRIPE_API = (process.env.STRIPE_API_BASE || "https://api.stripe.com").replace(/\/$/, "");
 
 const args = new Set(process.argv.slice(2));
 const APPLIQUER = args.has("--appliquer");
@@ -108,7 +117,7 @@ function encode(params: Record<string, unknown>, prefix = "", out = new URLSearc
 
 async function stripe<T>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string) {
   const body = encode(params);
-  const url = `https://api.stripe.com/v1/${path}${method === "GET" && body.size ? `?${body}` : ""}`;
+  const url = `${STRIPE_API}/v1/${path}${method === "GET" && body.size ? `?${body}` : ""}`;
   const res = await fetch(url, {
     method,
     headers: {
@@ -183,6 +192,47 @@ async function readFormations(): Promise<Formation[]> {
   return (data ?? []) as Formation[];
 }
 
+type Pack = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  price_online_cents: number | null;
+  price_onsite_cents: number | null;
+  pack_formations: { formations: { slug: string } | null }[];
+};
+
+async function readPacks(): Promise<Pack[]> {
+  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, (process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY)!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await supabase
+    .from("packs")
+    .select("id, slug, title, description, price_online_cents, price_onsite_cents, pack_formations(formations(slug))")
+    .eq("status", "publie");
+  if (error) stop(`Lecture des packs impossible : ${error.message}`);
+  return (data ?? []) as unknown as Pack[];
+}
+
+function comparePacks(rows: Pack[]) {
+  const errors: string[] = [];
+  const bySlug = new Map(rows.map((r) => [r.slug, r]));
+  for (const a of PACKS_ATTENDUS) {
+    const r = bySlug.get(a.slug);
+    if (!r) {
+      errors.push(`${a.slug} : absent de la base (ou non publié).`);
+      continue;
+    }
+    if (r.title !== a.titre) errors.push(`${a.slug} : titre « ${r.title} » en base, « ${a.titre} » attendu.`);
+    if (r.price_online_cents !== a.enLigne * 100) errors.push(`${a.slug} : en ligne ${euros(r.price_online_cents)} en base, ${a.enLigne} € attendu.`);
+    if (r.price_onsite_cents !== a.presentiel * 100) errors.push(`${a.slug} : présentiel ${euros(r.price_onsite_cents)} en base, ${a.presentiel} € attendu.`);
+    const got = r.pack_formations.map((x) => x.formations?.slug).filter(Boolean).sort().join(",");
+    if (got !== [...a.formations].sort().join(",")) errors.push(`${a.slug} : formations « ${got} » en base, « ${a.formations.join(",")} » attendues.`);
+  }
+  for (const r of rows) if (!PACKS_ATTENDUS.some((a) => a.slug === r.slug)) errors.push(`${r.slug} : pack publié en base mais absent du tableau.`);
+  return errors;
+}
+
 function compare(rows: Formation[]) {
   const errors: string[] = [];
   const bySlug = new Map(rows.map((r) => [r.slug, r]));
@@ -214,13 +264,39 @@ type Ligne = { formation: string; produit: string; prix: string; montant: string
 const lignes: Ligne[] = [];
 const label = (e: Etat) => (APPLIQUER ? e : e === "créé" ? "à créer" : e === "mis à jour" ? "à mettre à jour" : "inchangé");
 
-async function syncFormation(f: Formation) {
+type Item = {
+  slug: string;
+  label: string;
+  name: string;
+  description: string | undefined;
+  metadata: Record<string, string>;
+  price_online_cents: number;
+  price_onsite_cents: number;
+};
+
+const formationItem = (f: Formation): Item => ({
+  slug: f.slug,
+  label: `n°${f.number} ${f.slug}`,
+  name: `Formation n°${f.number} · ${f.title}`,
+  description: f.subtitle?.trim() || undefined,
+  metadata: { formation_id: f.id, slug: f.slug, numero: String(f.number) },
+  price_online_cents: f.price_online_cents!,
+  price_onsite_cents: f.price_onsite_cents!,
+});
+
+const packItem = (p: Pack): Item => ({
+  slug: p.slug,
+  label: `pack ${p.slug}`,
+  name: p.title,
+  description: p.description?.trim() || undefined,
+  metadata: { pack_id: p.id, slug: p.slug, type: "pack" },
+  price_online_cents: p.price_online_cents!,
+  price_onsite_cents: p.price_onsite_cents!,
+});
+
+async function syncFormation(f: Item) {
   const productId = `mjform_${f.slug}`;
-  const wanted = {
-    name: `Formation n°${f.number} · ${f.title}`,
-    description: f.subtitle?.trim() || undefined,
-    metadata: { formation_id: f.id, slug: f.slug, numero: String(f.number) },
-  };
+  const wanted = { name: f.name, description: f.description, metadata: f.metadata };
 
   // 1. Produit
   let product = await getProduct(productId);
@@ -272,7 +348,7 @@ async function syncFormation(f: Formation) {
           nickname: m.nickname,
           lookup_key: m.key,
           transfer_lookup_key: true,
-          metadata: { formation_id: f.id, slug: f.slug, numero: String(f.number), mode: m.isDefault ? "en_ligne" : "presentiel" },
+          metadata: { ...f.metadata, mode: m.isDefault ? "en_ligne" : "presentiel" },
         },
         `mjform-price-${m.key}-${m.amount}-${old?.id ?? "aucun"}`,
       );
@@ -294,7 +370,7 @@ async function syncFormation(f: Formation) {
     }
 
     lignes.push({
-      formation: `n°${f.number} ${f.slug}`,
+      formation: f.label,
       produit: productId,
       prix: `${m.nickname} (${priceId})`,
       montant: euros(m.amount),
@@ -303,7 +379,7 @@ async function syncFormation(f: Formation) {
   }
 
   lignes.splice(productLine, 0, {
-    formation: `n°${f.number} ${f.slug}`,
+    formation: f.label,
     produit: productId,
     prix: "Produit",
     montant: "",
@@ -312,7 +388,7 @@ async function syncFormation(f: Formation) {
 }
 
 /** Recompte ce qui est réellement actif dans Stripe après écriture. */
-async function verify(rows: Formation[]) {
+async function verify(rows: { slug: string; price_online_cents: number | null; price_onsite_cents: number | null }[]) {
   let products = 0;
   let prices = 0;
   const problems: string[] = [];
@@ -353,26 +429,28 @@ async function main() {
   if (!stripeKey) stop("STRIPE_SECRET_KEY manque dans .env.local (Stripe → Développeurs → Clés API).");
 
   const rows = await readFormations();
-  const errors = compare(rows);
+  const packs = await readPacks();
+  const errors = [...compare(rows), ...comparePacks(packs)];
   if (errors.length) {
     console.error("\nLa base ne correspond pas au catalogue attendu, rien n'a été fait :");
     for (const e of errors) console.error(`  • ${e}`);
     process.exit(1);
   }
-  console.log(`Base : ${rows.length} formations publiées, identiques au tableau.`);
+  console.log(`Base : ${rows.length} formations et ${packs.length} pack publiés, identiques au tableau.`);
 
   const live = await isLive();
   console.log(`Stripe : ${live ? "MODE RÉEL" : "mode test"} · ${APPLIQUER ? "écriture" : "SIMULATION (rien n'est écrit)"}`);
   if (live && APPLIQUER && !REEL) stop("Clé réelle détectée : ajoutez --reel pour écrire vraiment dans Stripe.");
 
-  for (const f of rows) await syncFormation(f);
+  for (const f of rows) await syncFormation(formationItem(f));
+  for (const p of packs) await syncFormation(packItem(p));
   printTable(lignes);
 
   const count = (e: string) => lignes.filter((l) => l.etat === e).length;
   console.log(
     `\n${APPLIQUER ? "Créés" : "À créer"} : ${count(label("créé"))} · ${APPLIQUER ? "mis à jour" : "à mettre à jour"} : ${count(label("mis à jour"))} · inchangés : ${count("inchangé")}`,
   );
-  if (APPLIQUER) await verify(rows);
+  if (APPLIQUER) await verify([...rows, ...packs]);
   else console.log("\nSimulation terminée. Relancez avec --appliquer pour écrire.");
 }
 

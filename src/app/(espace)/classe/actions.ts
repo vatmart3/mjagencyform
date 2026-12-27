@@ -5,11 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
 import { requireProfile } from "@/lib/auth";
-import { siteUrl } from "@/lib/env";
 import { SLUG } from "@/lib/format";
-import { isOnSale } from "@/lib/sale";
-import { createCheckoutSession, stripeReady } from "@/lib/stripe";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /* Écritures de la salle de classe, toujours au nom du membre : la RLS
@@ -170,59 +166,6 @@ export async function deleteAnswer(slug: string, lessonId: string, answerId: str
   const supabase = await createClient();
   await supabase.from("lesson_answers").delete().eq("id", answerId);
   revalidatePath(path(slug, lessonId));
-}
-
-/** Achat en ligne : crée l'achat « en attente » puis envoie vers Stripe Checkout.
-    L'accès n'est ouvert QUE par le webhook, une fois le paiement confirmé. */
-export async function startCheckout(slug: string, fd?: FormData) {
-  const profile = await requireProfile();
-  if (!SLUG.test(slug) || !stripeReady()) redirect(`/classe/${slug}`);
-  // Case obligatoire : CGV acceptées et accès immédiat demandé, ce qui
-  // vaut renonciation au droit de rétractation (art. L221-28, 13°).
-  if (fd?.get("accord") !== "oui") redirect(`/classe/${slug}?achat=accord`);
-  const consentAt = new Date().toISOString();
-
-  const supabase = await createClient();
-  const { data: f } = await supabase
-    .from("formations")
-    .select("id, title, price_online_cents, status, is_free")
-    .eq("slug", slug)
-    .maybeSingle();
-  if (!f || f.status !== "publiee" || f.is_free || f.price_online_cents == null || f.price_online_cents <= 0) {
-    redirect(`/classe/${slug}`);
-  }
-  // Pas de vente tant que les leçons et les vidéos annoncées ne sont pas prêtes.
-  if (!(await isOnSale(f.id))) redirect(`/classe/${slug}`);
-  const { data: access } = await supabase.rpc("has_formation_access", { p_formation_id: f.id });
-  if (access === true) redirect(`/classe/${slug}`);
-
-  const admin = createAdminClient()!;
-  const { data: purchase, error } = await admin
-    .from("purchases")
-    .insert({ user_id: profile.id, kind: "formation", formation_id: f.id, amount_cents: f.price_online_cents })
-    .select("id")
-    .single();
-  if (error || !purchase) {
-    console.error("achat", error?.message);
-    redirect(`/classe/${slug}?achat=erreur`);
-  }
-
-  const base = siteUrl();
-  const session = await createCheckoutSession({
-    purchaseId: purchase.id,
-    userId: profile.id,
-    formationId: f.id,
-    slug,
-    title: f.title,
-    amountCents: f.price_online_cents,
-    email: profile.email,
-    successUrl: `${base}/classe/${slug}?achat=merci`,
-    cancelUrl: `${base}/classe/${slug}`,
-    consentAt,
-  });
-  if (!session) redirect(`/classe/${slug}?achat=erreur`);
-  await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);
-  redirect(session.url);
 }
 
 const reviewSchema = z.object({

@@ -16,6 +16,11 @@ import { duration, euro, SLUG } from "@/lib/format";
 import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
 import { BuyForm } from "@/components/espace/BuyForm";
+import { NotifyForm } from "@/components/espace/NotifyForm";
+import { SalesPage } from "@/components/espace/SalesPage";
+import { getPublishedReviews } from "@/lib/avis";
+import { packFor, workshopsFor } from "@/lib/offres";
+import { SALES_COPY } from "@/lib/vente";
 
 export async function generateMetadata({ params }: PageProps<"/classe/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -30,6 +35,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const data = await getFormation(slug, profile?.id ?? null);
   if (!data) notFound();
   const { formation: f, hasAccess, completed, workshop } = data;
+  const isAdmin = profile?.role === "admin";
 
   // L'élève qui a la formation va directement à sa leçon (sommaire +
   // contenu). Les autres, visiteurs compris, voient la présentation.
@@ -73,6 +79,21 @@ export default async function FormationPage({ params, searchParams }: PageProps<
             {sp.achat === "accord" && (
               <p role="alert" className="rounded-2xl bg-[#fdecec] px-4 py-3 text-[14px] text-danger">
                 Pour acheter, cochez la case qui accepte les conditions de vente et demande l’accès immédiat.
+              </p>
+            )}
+            {sp.achat === "pack" && (
+              <p role="alert" className="rounded-2xl bg-mist px-4 py-3 text-[14px] text-ink-soft">
+                Le pack n’est pas disponible pour vous : il n’est pas encore en vente, ou vous avez déjà l’une de ses formations.
+              </p>
+            )}
+            {typeof sp.atelier === "string" && ATELIER_NOTICES[sp.atelier] && (
+              <p
+                role={sp.atelier === "merci" ? "status" : "alert"}
+                className={`rounded-2xl px-4 py-3 text-[14px] ${
+                  sp.atelier === "merci" ? "bg-[#e9f7ee] text-[#16653a]" : "bg-mist text-ink-soft"
+                }`}
+              >
+                {ATELIER_NOTICES[sp.atelier]}
               </p>
             )}
             {sp.cahier === "indisponible" && (
@@ -168,6 +189,51 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                   })}
                 </ul>
   );
+
+  // Les 13 formations « Bientôt » : titre et « Prévenez-moi », ni prix ni programme.
+  if (!hasAccess && !f.en_avant && !isAdmin) {
+    return (
+      <div className="mx-auto grid max-w-[560px] gap-5">
+        <Link href="/classe" className={BACK}>
+          <Icon name="left" size={16} />
+          Formations
+        </Link>
+        <section className={`${BOX} rise grid gap-4 p-6 sm:p-8`}>
+          <p className="text-[14px] font-semibold text-blue">Bientôt</p>
+          <h1 className="text-[clamp(1.6rem,4vw,2.1rem)] leading-tight font-semibold tracking-[-0.02em]">{f.title}</h1>
+          <p className="text-[15px] text-muted">Cette formation est en préparation. Laissez votre email : on vous prévient quand elle est prête.</p>
+          <NotifyForm slug={f.slug} kind="bientot" email={profile?.email ?? ""} />
+        </section>
+      </div>
+    );
+  }
+
+  // Quelqu'un qui n'a pas la formation (ou l'équipe avec ?vente=1) : la page de vente.
+  if (!hasAccess || (isAdmin && sp.vente === "1")) {
+    const [pack, workshops, reviews] = await Promise.all([
+      packFor(f.id, profile?.id ?? null),
+      workshopsFor(f.id, profile?.id ?? null),
+      getPublishedReviews(f.id),
+    ]);
+    const here = `/classe/${f.slug}`;
+    return (
+      <SalesPage
+        data={data}
+        copy={SALES_COPY[f.slug] ?? null}
+        notices={notices}
+        lessonList={lessonList}
+        previewHref={data.previewLesson ? gate(`${here}/${data.previewLesson.id}`) : null}
+        signedIn={!!profile}
+        email={profile?.email ?? ""}
+        onSale={onSale && stripeReady()}
+        canBuy={canBuy}
+        pack={pack}
+        workshops={workshops}
+        reviews={reviews}
+        signupHref={`/inscription?suite=${encodeURIComponent(`${here}#acces`)}`}
+      />
+    );
+  }
 
   if (cover) {
     return (
@@ -273,6 +339,16 @@ export default async function FormationPage({ params, searchParams }: PageProps<
     </div>
   );
 }
+
+const ATELIER_NOTICES: Record<string, string> = {
+  merci: "Paiement reçu, merci ! Votre place est confirmée dans quelques secondes : rechargez la page.",
+  abandon: "Paiement interrompu : la place n’est pas réservée. Vous pouvez recommencer.",
+  complet: "Désolé, la dernière place vient d’être prise. Choisissez une autre date, ou dites-nous quel moment vous arrange.",
+  deja: "Vous êtes déjà inscrit à cet atelier.",
+  ferme: "Les réservations de cet atelier sont fermées.",
+  accord: "Pour réserver, cochez la case qui accepte les conditions de vente.",
+  erreur: "La réservation n’a pas pu démarrer. Réessayez dans un instant.",
+};
 
 function Price({ label, value, best = false }: { label: string; value: string; best?: boolean }) {
   return (
