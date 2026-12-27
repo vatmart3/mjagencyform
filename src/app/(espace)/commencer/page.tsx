@@ -42,7 +42,7 @@ export default async function CommencerPage() {
             href: `/classe/${free.formation.slug}/${free.previewLesson.id}`,
             icon: "play" as IconName,
             title: "Ouvrir la leçon gratuite",
-            text: `« ${free.formation.title} » : la première leçon est offerte.`,
+            text: `« ${free.formation.title} » : une leçon est gratuite.`,
           },
         ]
       : []),

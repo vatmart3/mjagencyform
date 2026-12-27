@@ -103,7 +103,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
                 )}
                 {data.previewLesson && (
                   <Link href={gate(`/classe/${f.slug}/${data.previewLesson.id}`)} className={`${canBuy ? BTN2 : BTN} w-full`}>
-                    Voir la leçon d’essai
+                    Voir la leçon gratuite
                   </Link>
                 )}
                 <Link href="/calendrier" className={`${BTN2} w-full`}>
@@ -366,7 +366,7 @@ function CahierLayout({
             </a>
             {data.previewLesson && (
               <Link href={gate(`/classe/${f.slug}/${data.previewLesson.id}`)} className={GLASS}>
-                Voir la leçon d’essai
+                Voir la leçon gratuite
               </Link>
             )}
           </div>

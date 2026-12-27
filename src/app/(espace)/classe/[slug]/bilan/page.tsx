@@ -7,6 +7,8 @@ import { Icon } from "@/components/espace/Icon";
 import { Markdown, splitItems } from "@/components/espace/Markdown";
 import { BACK, BOX, BTN, BTN2 } from "@/components/espace/styles";
 import { requireProfile } from "@/lib/auth";
+import { getMyReview } from "@/lib/avis";
+import { ReviewForm } from "@/components/espace/ReviewForm";
 import { getFormation, lessonsOf, workbookHref } from "@/lib/classroom";
 import { cahierCover } from "@/lib/covers";
 import { siteUrl } from "@/lib/env";
@@ -50,6 +52,7 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
         .maybeSingle()
     : { data: null };
 
+  const myReview = await getMyReview(f.id, profile.id);
   const finished = percent === 100;
   const inviteUrl = `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`;
   const workbook = workbookHref(f);
@@ -137,7 +140,20 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
           )}
         </article>
 
-        <aside className="grid gap-4">
+        <aside className="grid content-start gap-4">
+          <section className={`${BOX} rise grid gap-3 p-5`} style={{ "--i": 2 } as React.CSSProperties}>
+            <h2 className="text-[17px] font-semibold">Laissez un avis</h2>
+            {myReview ? (
+              <p className="text-[14px] text-muted">
+                Merci, votre avis est bien reçu{myReview.publie ? " et publié" : " : l’équipe le lit avant de le publier"}.
+              </p>
+            ) : (
+              <>
+                <p className="text-[14px] text-muted">Deux lignes suffisent. Il aide les commerçants qui hésitent.</p>
+                <ReviewForm slug={f.slug} firstName={profile.first_name} />
+              </>
+            )}
+          </section>
           {f.survey_url && (
             <section className={`${BOX} rise grid gap-2 p-5`} style={{ "--i": 2 } as React.CSSProperties}>
               <h2 className="text-[17px] font-semibold">Votre avis sur la formation</h2>

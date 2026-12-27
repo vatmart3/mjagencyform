@@ -180,7 +180,7 @@ function FormationCard({ item, index }: { item: FormationSummary; index: number 
             <p className="flex items-center justify-between gap-3 border-t border-[#f0f0f3] pt-3 text-[14px]">
               <span className="inline-flex items-center gap-1.5 text-muted">
                 <Icon name="lock" size={14} />
-                {item.previewLesson ? "Leçon « Bienvenue » offerte" : "Verrouillée"}
+                {item.previewLesson ? "Leçon gratuite" : "Verrouillée"}
               </span>
               <b>{f.price_online_cents != null ? euro(f.price_online_cents) : "Prix à venir"}</b>
             </p>

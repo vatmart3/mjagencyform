@@ -556,4 +556,39 @@ set role anon;
 select tests.ok('parrain : fermé aux visiteurs', tests.refused($$select public.set_my_referrer('X')$$));
 reset role;
 
+-- =====================================================================
+-- AVIS
+-- =====================================================================
+set role authenticated;
+select tests.as_user('00000000-0000-0000-0000-0000000000b1');
+insert into public.avis (user_id, formation_id, prenom, metier, ville, texte, accord_publication, publie)
+select '00000000-0000-0000-0000-0000000000b1', id, 'Léa', 'Boulangère', 'Sète', 'Très concret, je m’en sers chaque semaine.', true, true
+from public.formations where slug = 'bases-ia-commerce';
+select tests.ok('avis : un stagiaire ne publie pas le sien',
+  (select not publie from public.avis where user_id = '00000000-0000-0000-0000-0000000000b1'));
+select tests.ok('avis : pas pour une formation qu''on n''a pas',
+  tests.refused($$insert into public.avis (user_id, formation_id, prenom, texte)
+    select '00000000-0000-0000-0000-0000000000b1', id, 'Léa', 'Un avis sans avoir suivi.'
+    from public.formations where slug = 'creer-son-agent-ia'$$));
+select tests.ok('avis : pas au nom d''un autre',
+  tests.refused($$insert into public.avis (user_id, formation_id, prenom, texte)
+    select '00000000-0000-0000-0000-0000000000a1', id, 'Faux', 'Un faux avis signé par un autre.'
+    from public.formations where slug = 'bases-ia-commerce'$$));
+update public.avis set publie = true where user_id = '00000000-0000-0000-0000-0000000000b1';
+select tests.ok('avis : toujours pas publié par son auteur',
+  (select not publie from public.avis where user_id = '00000000-0000-0000-0000-0000000000b1'));
+select tests.as_user('00000000-0000-0000-0000-0000000000e1');
+select tests.ok('avis : invisible des autres membres', (select count(*) from public.avis) = 0);
+select tests.as_user('00000000-0000-0000-0000-0000000000a1');
+update public.avis set publie = true where user_id = '00000000-0000-0000-0000-0000000000b1';
+select tests.ok('avis : publié par l''équipe, daté',
+  (select publie and publie_le is not null from public.avis where user_id = '00000000-0000-0000-0000-0000000000b1'));
+reset role;
+select tests.ok('avis : jamais publié sans accord',
+  tests.rejected($$insert into public.avis (formation_id, prenom, texte, accord_publication, publie)
+    select id, 'X', 'Avis sans accord de publication.', false, true from public.formations limit 1$$));
+set role anon;
+select tests.ok('avis : fermés au rôle visiteur', tests.refused('select * from public.avis'));
+reset role;
+
 select 'TOUS LES TESTS PASSENT';

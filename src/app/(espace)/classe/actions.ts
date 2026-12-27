@@ -224,3 +224,42 @@ export async function startCheckout(slug: string, fd?: FormData) {
   await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);
   redirect(session.url);
 }
+
+const reviewSchema = z.object({
+  prenom: z.string().trim().min(1, "Indiquez votre prénom.").max(80),
+  metier: z.string().trim().max(80),
+  ville: z.string().trim().max(80),
+  texte: z.string().trim().min(10, "Écrivez au moins une phrase (10 caractères).").max(1200, "1 200 caractères maximum."),
+});
+
+/** Avis laissé à la fin d'une formation. Jamais publié tout seul : l'équipe le valide. */
+export async function submitReview(slug: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const profile = await requireProfile();
+  if (!SLUG.test(slug)) return fail("Formation inconnue.");
+  const p = reviewSchema.safeParse({
+    prenom: fd.get("prenom") ?? "",
+    metier: fd.get("metier") ?? "",
+    ville: fd.get("ville") ?? "",
+    texte: fd.get("texte") ?? "",
+  });
+  if (!p.success) return fail(p.error.issues[0].message);
+  const supabase = await createClient();
+  const { data: f } = await supabase.from("formations").select("id").eq("slug", slug).maybeSingle();
+  if (!f) return fail("Formation inconnue.");
+  const { error } = await supabase.from("avis").insert({
+    user_id: profile.id,
+    formation_id: f.id,
+    prenom: p.data.prenom,
+    metier: p.data.metier || null,
+    ville: p.data.ville || null,
+    texte: p.data.texte,
+    accord_publication: fd.get("accord") === "oui",
+  });
+  if (error) {
+    if (error.code === "23505") return fail("Vous avez déjà laissé un avis sur cette formation. Merci !");
+    console.error("avis", error.message);
+    return fail("Votre avis n’a pas pu être enregistré. Réessayez.");
+  }
+  revalidatePath(`/classe/${slug}/bilan`);
+  return ok("Merci ! L’équipe lit chaque avis avant de le publier.");
+}

@@ -6,6 +6,9 @@ import { SpaceCard } from "@/components/espace/SpaceCard";
 import { BOX, PILL } from "@/components/espace/styles";
 import { getCurrentProfile } from "@/lib/auth";
 import { publicDb } from "@/lib/public-read";
+import { SHOW_COUNTS_FROM, TEAM } from "@/lib/team";
+import { getPublishedReviews } from "@/lib/avis";
+import { Reviews } from "@/components/espace/Reviews";
 import { getSpaceStats, upcoming } from "@/lib/community";
 import { siteUrl, vitrineUrl } from "@/lib/env";
 import { euro } from "@/lib/format";
@@ -13,20 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "À propos" };
 
-const TEAM = [
-  {
-    name: "Jérémy",
-    photo: "/equipe/jeremy.webp",
-    role: "Direction artistique & design",
-    text: "Il vous apprend à faire produire à l’IA des visuels, des textes et des fiches qui ressemblent à votre commerce.",
-  },
-  {
-    name: "Matheis",
-    photo: "/equipe/matheis.webp",
-    role: "Stratégie & développement",
-    text: "Il vous montre comment confier à l’IA les tâches répétitives, jusqu’à vos propres agents.",
-  },
-];
+
 
 const TABS: [IconName, string, string][] = [
   ["communaute", "Communauté", "vos questions et vos réussites ; l’équipe répond à chaque question."],
@@ -39,7 +29,8 @@ export default async function AProposPage() {
   const profile = await getCurrentProfile();
   // Visiteur : lecture serveur des seules colonnes publiques (lib/public-read).
   const supabase = profile ? await createClient() : (publicDb() as unknown as Awaited<ReturnType<typeof createClient>>);
-  const [stats, { data: formations }, { data: workshop }] = await Promise.all([
+  const [reviews, stats, { data: formations }, { data: workshop }] = await Promise.all([
+    getPublishedReviews(undefined, 4),
     profile ? getSpaceStats() : Promise.resolve(null),
     supabase
       .from("formations")
@@ -98,7 +89,7 @@ export default async function AProposPage() {
             <Icon name="lock" size={17} />
             Espace privé
           </span>
-          {stats && (
+          {stats && stats.members >= SHOW_COUNTS_FROM && (
             <span className="inline-flex items-center gap-1.5">
               <Icon name="membres" size={17} />
               {stats.members} membre{stats.members > 1 ? "s" : ""}
@@ -177,13 +168,16 @@ export default async function AProposPage() {
                   <Image src={t.photo} alt="" width={64} height={64} className="size-16 flex-none rounded-full object-cover" />
                   <div>
                     <h3 className="text-[16px] font-semibold text-ink">{t.name}</h3>
-                    <p className="text-[13px] font-medium text-faint">{t.role}</p>
-                    <p className="mt-1 text-[15px]">{t.text}</p>
+                    <p className="mt-0.5 text-[15px]">
+                      <b className="font-semibold text-ink">{t.role}</b> {t.text}
+                    </p>
                   </div>
                 </div>
               ))}
             </div>
           </section>
+
+          <Reviews reviews={reviews} title="Ce qu’en disent les stagiaires." />
 
           <section>
             <h2 className="mb-3 text-[20px] font-semibold text-ink">Les règles de l’espace.</h2>

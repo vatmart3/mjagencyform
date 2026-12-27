@@ -27,7 +27,7 @@ begin
       'Ventes de fin d''année',
       'Un atelier pratique en petit groupe : vous repartez avec vos fiches produits, vos publications et vos messages clients des fêtes, prêts à servir.',
       timestamptz '2026-12-04 19:00:00 Europe/Paris',
-      150, 'Sète', null, 4900, 12, 'publie',
+      150, 'Sète', null, 9900, 12, 'publie',
       (select id from public.formations where slug = 'bases-ia-commerce'));
   end if;
 end $$;

@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Back-office" };
 
+const ADMIN_LINKS = [
+  { href: "/admin/formations", label: "Formations", text: "Contenus, prix, mise en avant, accès." },
+  { href: "/admin/avis", label: "Avis", text: "Lire et publier les avis des stagiaires." },
+];
+
 export default async function AdminPage() {
   const supabase = await createClient();
   const [{ count: members }, { count: formations }, { data: workshops }] = await Promise.all([
@@ -20,17 +25,22 @@ export default async function AdminPage() {
   return (
     <div className="pt-6 sm:pt-12">
       <p className="text-[0.8125rem] font-medium text-blue">Back-office</p>
-      <h1 className="mt-2 text-[2.25rem] leading-[1.08] font-semibold sm:text-[3rem]">Accès admin vérifié.</h1>
+      <h1 className="mt-2 text-[2.25rem] leading-[1.08] font-semibold sm:text-[3rem]">Back-office</h1>
       <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-muted">
-        Cette page n&apos;est visible que des comptes admin. Le back-office complet (contenus, membres,
-        ateliers) arrive à l&apos;étape 3.
+        Visible des seuls comptes admin.
       </p>
-      <Link
-        href="/admin/formations"
-        className="mt-6 inline-flex h-11 items-center rounded-full bg-blue px-5 text-[0.875rem] font-semibold text-white transition hover:bg-blue-hover"
-      >
-        Gérer les formations
-      </Link>
+      <nav aria-label="Rubriques" className="mt-6 grid gap-2 sm:grid-cols-2">
+        {ADMIN_LINKS.map((l) => (
+          <Link
+            key={l.href}
+            href={l.href}
+            className="grid gap-0.5 rounded-2xl bg-white px-5 py-4 shadow-[var(--shadow-soft)] transition hover:shadow-[0_0_0_2px_var(--color-blue)]"
+          >
+            <b className="font-semibold">{l.label}</b>
+            <span className="text-[0.875rem] text-muted">{l.text}</span>
+          </Link>
+        ))}
+      </nav>
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
         <Stat label="Membres inscrits" value={members ?? 0} />
         <Stat label="Formations" value={formations ?? 0} />

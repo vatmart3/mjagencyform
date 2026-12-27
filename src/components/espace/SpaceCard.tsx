@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/espace/Avatar";
 import { CopyLinkButton } from "@/components/espace/CopyLinkButton";
 import { getSpaceStats } from "@/lib/community";
+import { SHOW_COUNTS_FROM } from "@/lib/team";
 
 /** Colonne de droite : la carte de l'espace MJ FORM, chiffres réels. */
 export async function SpaceCard({ isAdmin, inviteUrl }: { isAdmin: boolean; inviteUrl: string }) {
@@ -24,11 +25,16 @@ export async function SpaceCard({ isAdmin, inviteUrl }: { isAdmin: boolean; invi
           <p className="text-[15px] text-ink-soft">
             L’IA, enfin concrète pour votre commerce. Ateliers en petit groupe à Sète et formations en ligne, sans jargon.
           </p>
-          <dl className="mt-[18px] mb-3.5 grid grid-cols-3 border-y border-[#f0f0f3] py-3 text-center">
-            <Stat value={stats.members} label={stats.members > 1 ? "Membres" : "Membre"} />
-            <Stat value={stats.online} label="En ligne" />
-            <Stat value={stats.trainers} label={stats.trainers > 1 ? "Formateurs" : "Formateur"} />
-          </dl>
+          {/* Les compteurs n'apparaissent qu'à partir de 50 membres. */}
+          {stats.members >= SHOW_COUNTS_FROM ? (
+            <dl className="mt-[18px] mb-3.5 grid grid-cols-3 border-y border-[#f0f0f3] py-3 text-center">
+              <Stat value={stats.members} label={stats.members > 1 ? "Membres" : "Membre"} />
+              <Stat value={stats.online} label="En ligne" />
+              <Stat value={stats.trainers} label={stats.trainers > 1 ? "Formateurs" : "Formateur"} />
+            </dl>
+          ) : (
+            <div className="mt-[18px] mb-3.5 border-t border-[#f0f0f3]" />
+          )}
           {stats.faces.length > 0 && (
             <div className="mb-4 flex pl-2">
               {stats.faces.map((m) => (
