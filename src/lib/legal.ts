@@ -28,7 +28,7 @@ export const EDITEUR = {
 export const MEDIATEUR: { nom: string; site: string; adresse: string } | null = null;
 
 /** Date de la version en ligne des CGV, enregistrée avec chaque paiement. */
-export const CGV_VERSION = "2026-12-28";
+export const CGV_VERSION = "2026-12-28-2";
 
 export const LEGAL_LINKS = [
   { href: "/mentions-legales", label: "Mentions légales" },

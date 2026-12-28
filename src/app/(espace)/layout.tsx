@@ -2,7 +2,6 @@ import Link from "next/link";
 import { SpaceHeader } from "@/components/espace/SpaceHeader";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { getCurrentProfile } from "@/lib/auth";
-import { siteUrl } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -35,7 +34,6 @@ export default async function EspaceLayout({ children }: LayoutProps<"/">) {
     avatar_path: profile.avatar_path,
     email: profile.email,
     referralCode: profile.referral_code,
-    inviteUrl: `${siteUrl()}/inscription?parrain=${encodeURIComponent(profile.referral_code)}`,
   };
 
   return <Frame me={me}>{children}</Frame>;

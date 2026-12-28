@@ -27,7 +27,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-type Me = AvatarMember & { email: string; referralCode: string; inviteUrl: string };
+type Me = AvatarMember & { email: string; referralCode: string };
 
 export function SpaceHeader({ me }: { me: Me | null }) {
   const pathname = usePathname();
@@ -132,7 +132,6 @@ export function SpaceHeader({ me }: { me: Me | null }) {
 
 function AccountMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const isAdmin = me.role === "admin";
 
@@ -149,16 +148,6 @@ function AccountMenu({ me }: { me: Me }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-
-  async function copyInvite() {
-    try {
-      await navigator.clipboard.writeText(me.inviteUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      window.prompt("Votre lien de parrainage :", me.inviteUrl);
-    }
-  }
 
   const item =
     "flex w-full items-center justify-between gap-2.5 rounded-[10px] px-3 py-2.5 text-left text-[14px] font-medium text-ink transition hover:bg-mist";
@@ -197,10 +186,10 @@ function AccountMenu({ me }: { me: Me }) {
               {isAdmin ? "Admin" : `${me.level_rank} · ${LEVELS[me.level_rank] ?? LEVELS[1]}`}
             </small>
           </div>
-          <button type="button" role="menuitem" onClick={copyInvite} className={item}>
-            {copied ? "Lien copié" : "Mon lien de parrainage"}
+          <Link href="/parrainage" role="menuitem" className={item} onClick={() => setOpen(false)}>
+            Parrainage
             <small className="text-[12px] whitespace-nowrap text-faint">{me.referralCode}</small>
-          </button>
+          </Link>
           {isAdmin && (
             <Link href="/admin" role="menuitem" className={item} onClick={() => setOpen(false)}>
               Back-office

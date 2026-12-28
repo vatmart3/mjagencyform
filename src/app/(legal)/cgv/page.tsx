@@ -81,6 +81,30 @@ export default function CgvPage() {
           ),
         },
         {
+          id: "parrainage",
+          title: "Parrainage",
+          body: (
+            <>
+              <p>
+                Chaque membre dispose d’un lien et d’un code de parrainage. Une personne qui crée son compte avec ce lien,
+                ou saisit ce code dans son profil dans les 30 jours, devient son filleul. Son premier achat, à partir de
+                30 €, est réduit de 10 €.
+              </p>
+              <p>
+                Le parrain reçoit 10 € dans sa cagnotte 14 jours après cet achat, s’il n’a pas été remboursé. Un même
+                filleul ne compte qu’une fois. La cagnotte est déduite automatiquement du prochain achat du parrain, à
+                partir de 30 €, en laissant au moins 1 € à payer. Elle n’est ni convertible en argent, ni cessible, et
+                n’a pas de date limite.
+              </p>
+              <p>
+                En cas de remboursement d’un achat, la somme rendue est celle réellement payée, et la cagnotte utilisée
+                est recréditée. Se parrainer soi-même avec un second compte annule les avantages obtenus. {EDITEUR.nom}{" "}
+                peut modifier ou arrêter le parrainage : les sommes déjà acquises restent utilisables.
+              </p>
+            </>
+          ),
+        },
+        {
           id: "commande",
           title: "Commande et paiement",
           body: (

@@ -72,7 +72,7 @@ export default async function ProfilPage() {
               <div className="grid gap-2">
                 <p className="text-[14px] text-ink-soft">
                   <b className="font-semibold text-ink">Quelqu’un vous a recommandé MJ FORM ?</b> Saisissez son code de
-                  parrainage pour le remercier.
+                  parrainage : c’est avantageux pour vous deux.
                 </p>
                 <ReferrerForm />
               </div>

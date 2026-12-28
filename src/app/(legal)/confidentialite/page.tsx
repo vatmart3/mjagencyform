@@ -37,7 +37,9 @@ export default function ConfidentialitePage() {
             <ul>
               <li>
                 <strong>Votre compte</strong> : prénom, nom, adresse email, entreprise ou commerce (facultatif), mot
-                de passe (enregistré chiffré : personne, pas même l’équipe, ne peut le lire), code de parrainage.
+                de passe (enregistré chiffré : personne, pas même l’équipe, ne peut le lire), code de
+                parrainage et, si un membre vous a invité, lien avec lui. Votre parrain voit seulement combien de
+                personnes il a invitées et combien ont acheté, jamais leur nom.
               </li>
               <li>
                 <strong>Votre profil</strong>, si vous le complétez : photo, présentation, métier.

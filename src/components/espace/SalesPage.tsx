@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { bookWorkshop, startPackCheckout } from "@/app/(espace)/classe/achat";
 import { BuyForm } from "@/components/espace/BuyForm";
+import { DeductionNote } from "@/components/espace/DeductionNote";
 import { Icon } from "@/components/espace/Icon";
 import { NotifyForm } from "@/components/espace/NotifyForm";
 import { PosterArt } from "@/components/espace/Poster";
@@ -15,6 +16,7 @@ import { posterOf } from "@/lib/catalogue";
 import type { getFormation } from "@/lib/classroom";
 import { duration, euro } from "@/lib/format";
 import type { PackOffer, WorkshopDate } from "@/lib/offres";
+import { deduct, type ReferralTerms } from "@/lib/parrainage";
 import { TEAM } from "@/lib/team";
 import type { SalesCopy } from "@/lib/vente";
 
@@ -49,6 +51,7 @@ export function SalesPage({
   workshops,
   reviews,
   signupHref,
+  terms,
 }: {
   data: FormationData;
   copy: SalesCopy | null;
@@ -63,9 +66,12 @@ export function SalesPage({
   workshops: WorkshopDate[];
   reviews: PublicReview[];
   signupHref: string;
+  /** Parrainage du membre connecté : déductions affichées et appliquées. */
+  terms: ReferralTerms | null;
 }) {
   const f = data.formation;
   const price = f.price_online_cents;
+  const due = price != null ? deduct(terms, price) : null;
   const hours = f.duration_minutes ? duration(f.duration_minutes) : null;
   const perLesson = price != null && data.total > 0 ? Math.round(price / 100 / data.total) : null;
   const facts = [f.level, hours, `${data.total} leçon${data.total > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
@@ -265,7 +271,8 @@ export function SalesPage({
             </div>
             {canBuy ? (
               <>
-                <BuyForm slug={f.slug} label={`Acheter · ${euro(price!)}`} />
+                <DeductionNote d={due!} />
+                <BuyForm slug={f.slug} label={`Acheter · ${euro(due!.toPay)}`} />
                 <p className="flex items-center gap-2 text-[14px] font-semibold text-ink">
                   <Icon name="check" size={18} className="flex-none text-blue" />
                   {GUARANTEE}
@@ -295,7 +302,7 @@ export function SalesPage({
 
           <div className="grid gap-4">
             {/* Pack Démarrage */}
-            {pack && <PackCard pack={pack} from={f.slug} signedIn={signedIn} signupHref={signupHref} />}
+            {pack && <PackCard pack={pack} from={f.slug} signedIn={signedIn} signupHref={signupHref} terms={terms} />}
 
             {/* À Sète */}
             <div className={`${BOX} grid gap-4 p-5 sm:p-6`}>
@@ -308,7 +315,7 @@ export function SalesPage({
               {workshops.length > 0 ? (
                 <ul className="grid gap-3">
                   {workshops.map((w) => (
-                    <WorkshopRow key={w.id} w={w} from={f.slug} signedIn={signedIn} signupHref={signupHref} />
+                    <WorkshopRow key={w.id} w={w} from={f.slug} signedIn={signedIn} signupHref={signupHref} terms={terms} />
                   ))}
                 </ul>
               ) : (
@@ -353,7 +360,8 @@ export function SalesPage({
   );
 }
 
-function PackCard({ pack, from, signedIn, signupHref }: { pack: PackOffer; from: string; signedIn: boolean; signupHref: string }) {
+function PackCard({ pack, from, signedIn, signupHref, terms }: { pack: PackOffer; from: string; signedIn: boolean; signupHref: string; terms: ReferralTerms | null }) {
+  const due = deduct(terms, pack.price_online_cents);
   return (
     <div id="pack-demarrage" className={`${BOX} grid scroll-mt-32 gap-3 p-5 shadow-[0_0_0_2px_var(--color-blue)] sm:p-6`}>
       <p className="text-[14px] font-semibold text-blue">{pack.title}</p>
@@ -383,7 +391,10 @@ function PackCard({ pack, from, signedIn, signupHref }: { pack: PackOffer; from:
       )}
       {pack.onSale ? (
         signedIn ? (
-          <BuyForm action={startPackCheckout.bind(null, pack.slug, from)} label={`Acheter le pack · ${euro(pack.price_online_cents)}`} />
+          <>
+            <DeductionNote d={due} />
+            <BuyForm action={startPackCheckout.bind(null, pack.slug, from)} label={`Acheter le pack · ${euro(due.toPay)}`} />
+          </>
         ) : (
           <Link href={signupHref} className={`${BTN} w-full`}>
             Créer mon espace pour acheter
@@ -396,7 +407,8 @@ function PackCard({ pack, from, signedIn, signupHref }: { pack: PackOffer; from:
   );
 }
 
-function WorkshopRow({ w, from, signedIn, signupHref }: { w: WorkshopDate; from: string; signedIn: boolean; signupHref: string }) {
+function WorkshopRow({ w, from, signedIn, signupHref, terms }: { w: WorkshopDate; from: string; signedIn: boolean; signupHref: string; terms: ReferralTerms | null }) {
+  const due = deduct(terms, w.price_cents);
   const start = new Date(w.starts_at);
   const day = dateFmt.format(start);
   return (
@@ -417,7 +429,10 @@ function WorkshopRow({ w, from, signedIn, signupHref }: { w: WorkshopDate; from:
         <p className="text-[14px] font-semibold text-[#16653a]">Vous êtes inscrit. À bientôt à Sète !</p>
       ) : w.seats_left > 0 ? (
         signedIn ? (
-          <BuyForm kind="workshop" onMist action={bookWorkshop.bind(null, w.id, from)} label={`Réserver · ${euro(w.price_cents)}`} />
+          <>
+            <DeductionNote d={due} onMist />
+            <BuyForm kind="workshop" onMist action={bookWorkshop.bind(null, w.id, from)} label={`Réserver · ${euro(due.toPay)}`} />
+          </>
         ) : (
           <Link href={signupHref} className={`${BTN} w-full`}>
             Créer mon espace pour réserver

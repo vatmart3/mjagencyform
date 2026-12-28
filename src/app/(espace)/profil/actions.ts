@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/lib/action-state";
+import { euro } from "@/lib/format";
+import { referralTerms } from "@/lib/parrainage";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,14 +60,19 @@ export async function setAvatar(path: string | null): Promise<{ ok: boolean; mes
 
 /** Code de parrainage saisi après l'inscription (une fois, dans les 30 jours). */
 export async function saveReferrer(_: ActionState, fd: FormData): Promise<ActionState> {
-  await requireProfile();
+  const profile = await requireProfile();
   const code = String(fd.get("code") ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9-]{3,20}$/.test(code)) return { status: "error", message: "Ce code ne ressemble pas à un code de parrainage." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("set_my_referrer", { p_code: code });
   if (error) return { status: "error", message: "Le code n’a pas pu être enregistré. Réessayez." };
+  const welcome = data === "ok" ? ((await referralTerms(profile.id))?.welcome_cents ?? 0) : 0;
   const messages: Record<string, ActionState> = {
-    ok: { status: "success", message: "Merci ! Votre parrain est enregistré.", nonce: Date.now() },
+    ok: {
+      status: "success",
+      message: welcome > 0 ? `C’est noté : votre premier achat coûtera ${euro(welcome)} de moins.` : "Merci ! Votre parrain est enregistré.",
+      nonce: Date.now(),
+    },
     deja: { status: "error", message: "Votre parrain est déjà enregistré." },
     inconnu: { status: "error", message: "Code inconnu. Vérifiez-le auprès de la personne qui vous a invité." },
     "soi-meme": { status: "error", message: "C’est votre propre code : il sert à inviter les autres." },

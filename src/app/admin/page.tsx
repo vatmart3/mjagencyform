@@ -9,6 +9,7 @@ const ADMIN_LINKS = [
   { href: "/admin/ateliers", label: "Ateliers à Sète", text: "Créer une date, voir les inscrits, annuler." },
   { href: "/admin/avis", label: "Avis", text: "Lire et publier les avis des stagiaires." },
   { href: "/admin/alertes", label: "Prévenez-moi", text: "Les emails à prévenir, formation par formation." },
+  { href: "/admin/parrainage", label: "Parrainage", text: "Qui invite, qui achète, mettre en pause." },
   { href: "/admin/stripe", label: "Stripe", text: "Vérifier la liaison, sans payer." },
 ];
 

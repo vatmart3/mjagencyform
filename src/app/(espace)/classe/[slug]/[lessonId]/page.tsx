@@ -19,6 +19,8 @@ import { isOnSale } from "@/lib/sale";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
 import { BuyForm } from "@/components/espace/BuyForm";
+import { DeductionNote } from "@/components/espace/DeductionNote";
+import { deduct, type Deduction, referralTerms } from "@/lib/parrainage";
 
 type Params = PageProps<"/classe/[slug]/[lessonId]">;
 
@@ -174,6 +176,7 @@ export default async function LessonPage({ params, searchParams }: Params) {
                 slug={slug}
                 title={f.title}
                 price={f.price_online_cents}
+                due={f.price_online_cents != null ? deduct(await referralTerms(profile.id), f.price_online_cents) : null}
                 onSale={await isOnSale(f.id)}
                 preview={data.previewLesson && data.previewLesson.id !== lesson.id ? href(data.previewLesson.id) : null}
               />
@@ -341,12 +344,14 @@ function Locked({
   slug,
   title,
   price,
+  due,
   onSale,
   preview,
 }: {
   slug: string;
   title: string;
   price: number | null;
+  due: Deduction | null;
   onSale: boolean;
   preview: string | null;
 }) {
@@ -364,7 +369,10 @@ function Locked({
       </p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">
         {canBuy && (
-          <BuyForm slug={slug} label={`Acheter la formation · ${euro(price!)}`} onMist className="w-full max-w-[400px]" />
+          <div className="grid w-full max-w-[400px] gap-3">
+            {due && <DeductionNote d={due} onMist />}
+            <BuyForm slug={slug} label={`Acheter la formation · ${euro(due?.toPay ?? price!)}`} onMist />
+          </div>
         )}
         {price == null && <span className={`${BTN2} cursor-default`}>Prix à venir</span>}
         {preview && (

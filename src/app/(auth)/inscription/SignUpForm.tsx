@@ -5,11 +5,21 @@ import { useActionState } from "react";
 import { Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { euro } from "@/lib/format";
 import { type FormState, signUp } from "../actions";
 
 const idle: FormState = { status: "idle" };
 
-export function SignUpForm({ referral, suite }: { referral: string; suite: string }) {
+export function SignUpForm({
+  referral,
+  invite,
+  suite,
+}: {
+  referral: string;
+  /** Réduction offerte par le lien d'invitation ; null si le lien n'est pas valable. */
+  invite: { welcome: number; min: number } | null;
+  suite: string;
+}) {
   const [state, action, pending] = useActionState(signUp, idle);
   const v = state.values ?? {};
   const e = state.fieldErrors ?? {};
@@ -72,9 +82,10 @@ export function SignUpForm({ referral, suite }: { referral: string; suite: strin
           hint="8 caractères minimum, avec au moins une lettre et un chiffre."
         />
       </div>
-      {referral && (
+      {invite && (
         <p data-intro className="rounded-2xl bg-blue-soft px-4 py-3 text-[0.875rem] text-ink-soft">
-          Invitation reçue : votre parrain sera remercié.
+          <b className="font-semibold text-ink">Invitation reçue : {euro(invite.welcome)} de moins sur votre premier achat</b>, dès{" "}
+          {euro(invite.min)}. C’est automatique.
         </p>
       )}
 

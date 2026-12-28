@@ -679,4 +679,59 @@ select tests.ok('packs et souhaits : fermés au rôle visiteur',
   tests.refused('select * from public.packs') and tests.refused('select * from public.creneaux_souhaites'));
 reset role;
 
+-- ---------------------------------------------------------------------
+-- PARRAINAGE : 10 € chacun, après 14 jours
+-- ---------------------------------------------------------------------
+-- p1 parraine p2 et p3 ; personne n'a encore acheté.
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000f1', 'p1@test.fr', '{"first_name":"Paul"}');
+insert into auth.users (id, email, raw_user_meta_data)
+select v.id::uuid, v.mail, jsonb_build_object('first_name', 'Filleul', 'referral_code', p.referral_code)
+from (values ('00000000-0000-0000-0000-0000000000f2', 'p2@test.fr'), ('00000000-0000-0000-0000-0000000000f3', 'p3@test.fr')) v(id, mail),
+     public.profiles p where p.id = '00000000-0000-0000-0000-0000000000f1';
+select tests.ok('parrainage : le filleul a 10 € sur son premier achat',
+  (select welcome_cents = 1000 and reward_cents = 1000 and referrer_id = '00000000-0000-0000-0000-0000000000f1' and credit_cents = 0
+   from public.referral_terms('00000000-0000-0000-0000-0000000000f2')));
+select tests.ok('parrainage : rien pour un membre sans parrain',
+  (select welcome_cents = 0 and referrer_id is null from public.referral_terms('00000000-0000-0000-0000-0000000000f1')));
+insert into public.purchases (id, user_id, kind, formation_id, amount_cents, status, paid_at, referrer_id, referral_discount_cents, referral_reward_cents)
+select v.id::uuid, v.u::uuid, 'formation', (select id from public.formations limit 1), 6900, v.st::public.purchase_status, now() - v.age::interval,
+       '00000000-0000-0000-0000-0000000000f1', 1000, 1000
+from (values
+  ('00000000-0000-0000-0000-00000000f201', '00000000-0000-0000-0000-0000000000f2', 'payee', '15 days'),
+  ('00000000-0000-0000-0000-00000000f202', '00000000-0000-0000-0000-0000000000f2', 'payee', '15 days'),
+  ('00000000-0000-0000-0000-00000000f301', '00000000-0000-0000-0000-0000000000f3', 'payee', '2 days')) v(id, u, st, age);
+select tests.ok('parrainage : 10 € disponibles après 14 jours, 10 € en attente, un filleul compté une fois',
+  (select signed_up = 2 and buyers = 2 and available_cents = 1000 and pending_cents = 1000
+   from public.referral_wallet('00000000-0000-0000-0000-0000000000f1')));
+select tests.ok('parrainage : plus de réduction de bienvenue au deuxième achat',
+  (select welcome_cents = 0 and referrer_id is null from public.referral_terms('00000000-0000-0000-0000-0000000000f2')));
+insert into public.purchases (id, user_id, kind, formation_id, amount_cents, status, paid_at, credit_used_cents)
+values ('00000000-0000-0000-0000-00000000f101', '00000000-0000-0000-0000-0000000000f1', 'formation', (select id from public.formations limit 1), 6900, 'payee', now(), 1000);
+select tests.ok('parrainage : la cagnotte ne sert qu''une fois',
+  (select credit_cents = 0 from public.referral_terms('00000000-0000-0000-0000-0000000000f1')));
+update public.purchases set status = 'remboursee' where id = '00000000-0000-0000-0000-00000000f101';
+select tests.ok('parrainage : achat du parrain remboursé → sa cagnotte revient',
+  (select credit_cents = 1000 from public.referral_terms('00000000-0000-0000-0000-0000000000f1')));
+update public.purchases set status = 'remboursee' where user_id = '00000000-0000-0000-0000-0000000000f3';
+select tests.ok('parrainage : filleul remboursé → rien pour le parrain',
+  (select pending_cents = 0 and buyers = 1 from public.referral_wallet('00000000-0000-0000-0000-0000000000f1')));
+update public.referral_settings set active = false;
+select tests.ok('parrainage : coupé → plus de bienvenue, mais la cagnotte gagnée reste',
+  (select welcome_cents = 0 from public.referral_terms('00000000-0000-0000-0000-0000000000f3'))
+  and (select credit_cents = 1000 from public.referral_terms('00000000-0000-0000-0000-0000000000f1')));
+update public.referral_settings set active = true;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated"}', false),
+  set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', false);
+select tests.ok('parrainage : un membre lit sa cagnotte', (select available_cents = 1000 from public.my_referral_wallet()));
+select tests.ok('parrainage : pas celle des autres',
+  tests.refused($$select * from public.referral_wallet('00000000-0000-0000-0000-0000000000f2')$$)
+  and tests.refused($$select * from public.referral_terms('00000000-0000-0000-0000-0000000000f1')$$));
+select tests.ok('parrainage : ni les achats de ses filleuls', (select count(*) = 0 from public.purchases where referrer_id = '00000000-0000-0000-0000-0000000000f1'));
+reset role;
+set role anon;
+select tests.ok('parrainage : fermé aux visiteurs', tests.refused('select * from public.my_referral_wallet()'));
+reset role;
+
 select 'TOUS LES TESTS PASSENT';

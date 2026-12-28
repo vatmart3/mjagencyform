@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { euro } from "@/lib/format";
 import { CGV_VERSION } from "@/lib/legal";
 
 /* =====================================================================
@@ -44,8 +45,8 @@ export type CheckoutInput = {
   metadata: Record<string, string>;
   /** Durée de vie de la session (30 min minimum chez Stripe). Par défaut : 24 h. */
   expiresInMinutes?: number;
-  /** Affiche « Ajouter un code promo » sur la page de paiement. */
-  promotionCodes?: boolean;
+  /** Parrainage déjà déduit de `amountCents` : le prix du catalogue ne s'applique pas. */
+  deductedCents?: number;
 };
 
 const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
@@ -89,7 +90,8 @@ async function lineItem(key: string, input: CheckoutInput): Promise<Record<strin
   ) {
     return { "line_items[0][price]": price.id };
   }
-  console.warn(
+  // Prix réduit par le parrainage : l'écart avec le catalogue est voulu.
+  if (!input.deductedCents) console.warn(
     "stripe catalogue",
     price
       ? `prix ${lookup} (${price.unit_amount} ${price.currency}) différent de la base (${input.amountCents} eur) : prix à la volée`
@@ -132,8 +134,9 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
     // visiteur (« Adaptive Pricing »), le client paie le prix affiché.
     "adaptive_pricing[enabled]": "false",
     ...meta,
-    "custom_text[submit][message]": input.consentText,
-    ...(input.promotionCodes ? { allow_promotion_codes: "true" } : {}),
+    "custom_text[submit][message]": input.deductedCents
+      ? `Parrainage : ${euro(input.deductedCents)} déjà déduits du prix. ${input.consentText}`
+      : input.consentText,
     ...(input.expiresInMinutes
       ? { expires_at: String(Math.floor(Date.now() / 1000) + Math.max(30, input.expiresInMinutes) * 60) }
       : {}),

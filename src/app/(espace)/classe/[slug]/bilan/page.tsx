@@ -235,6 +235,9 @@ export default async function BilanPage({ params }: PageProps<"/classe/[slug]/bi
               label="Copier mon lien de parrainage"
               className="mt-2 flex h-11 w-full items-center justify-center rounded-full bg-white text-[14px] font-semibold text-blue-deep transition hover:bg-white/90 active:scale-[0.97]"
             />
+            <Link href="/parrainage" className="text-center text-[13px] font-medium text-white underline-offset-2 hover:underline">
+              Ce que vous y gagnez tous les deux
+            </Link>
           </div>
         </div>
 

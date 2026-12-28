@@ -52,7 +52,12 @@ export async function SpaceCard({ isAdmin, inviteUrl }: { isAdmin: boolean; invi
               Back-office
             </Link>
           ) : (
-            <CopyLinkButton url={inviteUrl} label="Inviter un commerçant" />
+            <div className="grid gap-2 text-center">
+              <CopyLinkButton url={inviteUrl} label="Inviter un commerçant" />
+              <Link href="/parrainage" className="text-[13px] font-medium text-blue hover:underline">
+                Parrainage : mon lien et ma cagnotte
+              </Link>
+            </div>
           )}
         </div>
       </div>

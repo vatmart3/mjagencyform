@@ -7,6 +7,7 @@ import { getCurrentProfile, requireProfile } from "@/lib/auth";
 import { siteUrl } from "@/lib/env";
 import { SLUG } from "@/lib/format";
 import { packBySlug } from "@/lib/offres";
+import { closePendingDeductions, deduct, purchaseColumns, referralTerms } from "@/lib/parrainage";
 import { isOnSale } from "@/lib/sale";
 import { createCheckoutSession, expireCheckoutSession, stripeReady } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,9 +23,6 @@ import { createClient } from "@/lib/supabase/server";
 const ONLINE_CONSENT =
   "Vous avez accepté les conditions générales de vente et demandé l'accès immédiat : vous renoncez ainsi à votre droit de rétractation. Garantie : remboursé sur simple demande sous 14 jours.";
 const WORKSHOP_CONSENT = "Vous avez accepté les conditions générales de vente. Votre place est gardée 30 minutes pendant le paiement.";
-
-/** Formations où un code promo peut être saisi au moment de payer. */
-const PROMO_SLUGS = new Set(["repondre-avis-google"]);
 
 const back = (slug: string, query = "") => `/classe/${slug}${query ? `?${query}` : ""}#acces`;
 
@@ -52,9 +50,12 @@ export async function startCheckout(slug: string, fd?: FormData) {
   if (access === true) redirect(`/classe/${slug}`);
 
   const admin = createAdminClient()!;
+  await closePendingDeductions(profile.id);
+  const terms = await referralTerms(profile.id);
+  const due = deduct(terms, f.price_online_cents);
   const { data: purchase, error } = await admin
     .from("purchases")
-    .insert({ user_id: profile.id, kind: "formation", formation_id: f.id, amount_cents: f.price_online_cents })
+    .insert({ user_id: profile.id, kind: "formation", formation_id: f.id, ...purchaseColumns(terms, due) })
     .select("id")
     .single();
   if (error || !purchase) {
@@ -70,13 +71,13 @@ export async function startCheckout(slug: string, fd?: FormData) {
     productSlug: slug,
     mode: "en_ligne",
     fallbackName: `Formation « ${f.title} »`,
-    amountCents: f.price_online_cents,
+    amountCents: due.toPay,
+    deductedCents: due.total,
     successUrl: `${base}/classe/${slug}?achat=merci`,
     cancelUrl: `${base}/classe/${slug}`,
     consentAt,
     consentText: ONLINE_CONSENT,
     metadata: { kind: "formation", formation_id: f.id },
-    promotionCodes: PROMO_SLUGS.has(slug),
   });
   if (!session) redirect(back(slug, "achat=erreur"));
   await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);
@@ -96,9 +97,12 @@ export async function startPackCheckout(packSlug: string, from: string, fd?: For
   if (!pack || !pack.onSale) redirect(back(home, "achat=pack"));
 
   const admin = createAdminClient()!;
+  await closePendingDeductions(profile.id);
+  const terms = await referralTerms(profile.id);
+  const due = deduct(terms, pack.price_online_cents);
   const { data: purchase, error } = await admin
     .from("purchases")
-    .insert({ user_id: profile.id, kind: "pack", pack_id: pack.id, amount_cents: pack.price_online_cents })
+    .insert({ user_id: profile.id, kind: "pack", pack_id: pack.id, ...purchaseColumns(terms, due) })
     .select("id")
     .single();
   if (error || !purchase) {
@@ -113,7 +117,8 @@ export async function startPackCheckout(packSlug: string, from: string, fd?: For
     productSlug: pack.slug,
     mode: "en_ligne",
     fallbackName: pack.title,
-    amountCents: pack.price_online_cents,
+    amountCents: due.toPay,
+    deductedCents: due.total,
     successUrl: `${base}/classe/${home}?achat=merci`,
     cancelUrl: `${base}/classe/${home}`,
     consentAt,
@@ -162,9 +167,12 @@ export async function bookWorkshop(workshopId: string, from: string, fd?: FormDa
     await admin.from("purchases").update({ status: "annulee" }).eq("stripe_checkout_session_id", hold.previous_session).eq("status", "en_attente");
   }
 
+  await closePendingDeductions(profile.id);
+  const terms = await referralTerms(profile.id);
+  const due = deduct(terms, w.price_cents);
   const { data: purchase, error } = await admin
     .from("purchases")
-    .insert({ user_id: profile.id, kind: "atelier", booking_id: hold.booking_id, amount_cents: w.price_cents })
+    .insert({ user_id: profile.id, kind: "atelier", booking_id: hold.booking_id, ...purchaseColumns(terms, due) })
     .select("id")
     .single();
   if (error || !purchase) {
@@ -185,7 +193,8 @@ export async function bookWorkshop(workshopId: string, from: string, fd?: FormDa
     productSlug: formationSlug ?? `atelier-${w.slug}`,
     mode: "presentiel",
     fallbackName: `Atelier à Sète « ${w.title} » · ${date}`,
-    amountCents: w.price_cents,
+    amountCents: due.toPay,
+    deductedCents: due.total,
     successUrl: `${base}/classe/${home}?atelier=merci#acces`,
     cancelUrl: `${base}/classe/${home}?atelier=abandon#acces`,
     consentAt,

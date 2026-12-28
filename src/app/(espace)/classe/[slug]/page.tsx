@@ -20,6 +20,7 @@ import { NotifyForm } from "@/components/espace/NotifyForm";
 import { SalesPage } from "@/components/espace/SalesPage";
 import { getPublishedReviews } from "@/lib/avis";
 import { packFor, workshopsFor } from "@/lib/offres";
+import { referralTerms } from "@/lib/parrainage";
 import { SALES_COPY } from "@/lib/vente";
 
 export async function generateMetadata({ params }: PageProps<"/classe/[slug]">): Promise<Metadata> {
@@ -210,10 +211,11 @@ export default async function FormationPage({ params, searchParams }: PageProps<
 
   // Quelqu'un qui n'a pas la formation (ou l'équipe avec ?vente=1) : la page de vente.
   if (!hasAccess || (isAdmin && sp.vente === "1")) {
-    const [pack, workshops, reviews] = await Promise.all([
+    const [pack, workshops, reviews, terms] = await Promise.all([
       packFor(f.id, profile?.id ?? null),
       workshopsFor(f.id, profile?.id ?? null),
       getPublishedReviews(f.id),
+      referralTerms(profile?.id),
     ]);
     const here = `/classe/${f.slug}`;
     return (
@@ -231,6 +233,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
         workshops={workshops}
         reviews={reviews}
         signupHref={`/inscription?suite=${encodeURIComponent(`${here}#acces`)}`}
+        terms={terms}
       />
     );
   }
