@@ -11,7 +11,7 @@ export default function CgvPage() {
   return (
     <LegalDoc
       title="Conditions générales de vente"
-      updated="27 décembre 2026"
+      updated="28 décembre 2026"
       intro={
         <p className="!mt-0">
           Les présentes conditions s’appliquent à tout achat sur l’Espace MJ FORM : formation en ligne, pack de formations ou place à un atelier à Sète. Elles sont
@@ -225,7 +225,7 @@ export default function CgvPage() {
               Les formations ont une vocation pédagogique. Les outils d’intelligence artificielle peuvent produire des
               réponses inexactes : vous restez responsable de l’usage que vous faites de leurs résultats dans votre
               activité, notamment de la vérification des informations et du respect des règles sur les données
-              personnelles. {EDITEUR.nom} ne saurait être tenue responsable d’une interruption momentanée de la
+              personnelles. {EDITEUR.nom} ne saurait être tenu responsable d’une interruption momentanée de la
               plateforme pour maintenance ou d’une indisponibilité d’un outil tiers présenté dans une formation.
             </p>
           ),

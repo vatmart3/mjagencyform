@@ -6,14 +6,14 @@ import { vitrineUrl } from "@/lib/env";
 import { LEGAL_LINKS } from "@/lib/legal";
 
 /**
- * Écran d'entrée : formulaire épuré à gauche, objet 3D à droite.
- * Sur téléphone, l'objet devient un bandeau en haut et le formulaire
- * passe dessous — c'est l'écran que la plupart des stagiaires verront.
+ * Écran d'entrée : formulaire à gauche, panneau d'exemples à droite.
+ * Sur téléphone, le formulaire vient en premier et le panneau dessous :
+ * on est là pour se connecter ou s'inscrire.
  */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-svh flex-col bg-white lg:grid lg:h-svh lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section className="order-2 flex flex-1 flex-col px-6 pt-8 pb-8 sm:px-10 lg:order-1 lg:overflow-y-auto lg:px-14 lg:pt-10 xl:px-20">
+      <section className="flex flex-1 flex-col px-6 pt-8 pb-8 sm:px-10 lg:overflow-y-auto lg:px-14 lg:pt-10 xl:px-20">
         <header className="flex items-center justify-between">
           <Link href="/connexion" className="-my-2 rounded-lg py-2" aria-label="Espace MJ FORM — accueil">
             <Logo withName />
@@ -42,7 +42,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </footer>
       </section>
 
-      <aside className="order-1 h-[40svh] min-h-[300px] max-h-[420px] lg:order-2 lg:h-auto lg:max-h-none lg:min-h-0 lg:p-3">
+      <aside className="p-3 lg:min-h-0">
         <AuthVisual />
       </aside>
     </div>
