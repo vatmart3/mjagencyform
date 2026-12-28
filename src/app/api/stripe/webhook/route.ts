@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripeWebhookSecret, verifyStripeSignature } from "@/lib/stripe";
+import { isTestSlug } from "@/lib/essai";
+import { stripeTestWebhookSecret, stripeWebhookSecret, verifyStripeSignature } from "@/lib/stripe";
 
 /* Webhook Stripe : seule porte par laquelle un paiement ouvre un accès
    (formation, pack) ou confirme une place d'atelier, et par laquelle un
@@ -168,13 +169,30 @@ async function refunded(admin: SupabaseClient, charge: Charge) {
   }
 }
 
+/** L'achat visé par ce message porte-t-il sur une formation « essai-… » ? */
+async function isTestPurchase(admin: SupabaseClient, object: Partial<CheckoutSession & Charge>) {
+  const purchaseId = object.metadata?.purchase_id;
+  const query = admin.from("purchases").select("kind, formations(slug)");
+  const found = purchaseId
+    ? await query.eq("id", purchaseId).maybeSingle()
+    : object.payment_intent
+      ? await query.eq("stripe_payment_intent_id", object.payment_intent).maybeSingle()
+      : null;
+  if (!found) return false;
+  const purchase = must(found, "achat d'essai") as unknown as { kind: string; formations: { slug: string } | null } | null;
+  return purchase?.kind === "formation" && !!purchase.formations && isTestSlug(purchase.formations.slug);
+}
+
 export async function POST(request: Request) {
   const secret = stripeWebhookSecret();
   const admin = createAdminClient();
   if (!secret || !admin) return NextResponse.json({ error: "non configuré" }, { status: 503 });
 
   const payload = await request.text();
-  if (!verifyStripeSignature(payload, request.headers.get("stripe-signature"), secret)) {
+  const signature = request.headers.get("stripe-signature");
+  const testSecret = stripeTestWebhookSecret();
+  const live = verifyStripeSignature(payload, signature, secret);
+  if (!live && !(testSecret && verifyStripeSignature(payload, signature, testSecret))) {
     return NextResponse.json({ error: "signature invalide" }, { status: 400 });
   }
 
@@ -185,6 +203,11 @@ export async function POST(request: Request) {
   if (seen) return NextResponse.json({ received: true });
 
   try {
+    // Message de l'environnement de test : il ne peut toucher QUE l'achat
+    // d'une formation d'essai, jamais ouvrir une vraie formation.
+    if (!live && !(await isTestPurchase(admin, event.data.object as Partial<CheckoutSession & Charge>))) {
+      return NextResponse.json({ received: true });
+    }
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       await paid(admin, event.data.object as CheckoutSession);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
@@ -197,6 +220,6 @@ export async function POST(request: Request) {
     throw e;
   }
 
-  await admin.from("stripe_events").insert({ id: event.id, type: event.type });
+  await admin.from("stripe_events").insert({ id: event.id, type: live ? event.type : `test:${event.type}` });
   return NextResponse.json({ received: true });
 }

@@ -16,7 +16,7 @@ import { requireProfile } from "@/lib/auth";
 import { getLesson, lessonNumbers, lessonsOf, moduleNumber, workbookHref, type LessonResource } from "@/lib/classroom";
 import { euro, fileSize, SLUG, UUID } from "@/lib/format";
 import { isOnSale } from "@/lib/sale";
-import { stripeReady } from "@/lib/stripe";
+import { stripeReadyFor } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
 import { BuyForm } from "@/components/espace/BuyForm";
 
@@ -350,7 +350,7 @@ function Locked({
   onSale: boolean;
   preview: string | null;
 }) {
-  const canBuy = price != null && price > 0 && onSale && stripeReady();
+  const canBuy = price != null && price > 0 && onSale && stripeReadyFor(slug);
   return (
     <div className="grid justify-items-center gap-3 rounded-[20px] bg-mist px-6 py-12 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-white text-ink shadow-[0_6px_20px_-8px_rgb(0_0_0/0.25)]">

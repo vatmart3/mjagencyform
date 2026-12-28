@@ -8,7 +8,7 @@ import { siteUrl } from "@/lib/env";
 import { SLUG } from "@/lib/format";
 import { packBySlug } from "@/lib/offres";
 import { isOnSale } from "@/lib/sale";
-import { createCheckoutSession, expireCheckoutSession, stripeReady } from "@/lib/stripe";
+import { createCheckoutSession, expireCheckoutSession, stripeReady, stripeReadyFor } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,7 +28,7 @@ const back = (slug: string, query = "") => `/classe/${slug}${query ? `?${query}`
 /** Une formation, en ligne. */
 export async function startCheckout(slug: string, fd?: FormData) {
   const profile = await requireProfile();
-  if (!SLUG.test(slug) || !stripeReady()) redirect(`/classe/${slug}`);
+  if (!SLUG.test(slug) || !stripeReadyFor(slug)) redirect(`/classe/${slug}`);
   // Case obligatoire : CGV acceptées et accès immédiat demandé, ce qui
   // vaut renonciation au droit de rétractation (art. L221-28, 13°).
   if (fd?.get("accord") !== "oui") redirect(back(slug, "achat=accord"));

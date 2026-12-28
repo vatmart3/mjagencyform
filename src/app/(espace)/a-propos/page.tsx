@@ -36,6 +36,7 @@ export default async function AProposPage() {
       .from("formations")
       .select("id, title, subtitle, price_online_cents")
       .eq("status", "publiee")
+      .not("slug", "like", "essai-%")
       .order("position"),
     supabase
       .from("workshops")

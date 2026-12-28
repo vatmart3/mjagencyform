@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isTestSlug } from "@/lib/essai";
 import { CGV_VERSION } from "@/lib/legal";
 
 /* =====================================================================
@@ -17,6 +18,22 @@ export function stripeReady() {
     stripeSecretKey() &&
       stripeWebhookSecret() &&
       (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY),
+  );
+}
+
+/* Environnement de test de Stripe, pour les seules formations « essai-… »
+   (lib/essai). Une clé réelle collée ici par erreur est ignorée. */
+const stripeTestKey = () => {
+  const k = process.env.STRIPE_TEST_SECRET_KEY || "";
+  return /^(sk|rk)_test_/.test(k) ? k : null;
+};
+export const stripeTestWebhookSecret = () => process.env.STRIPE_TEST_WEBHOOK_SECRET || null;
+
+/** Paiement possible pour cette formation (en test pour « essai-… », sinon en réel). */
+export function stripeReadyFor(slug: string) {
+  if (!isTestSlug(slug)) return stripeReady();
+  return Boolean(
+    stripeTestKey() && stripeTestWebhookSecret() && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY),
   );
 }
 
@@ -103,7 +120,7 @@ async function lineItem(key: string, input: CheckoutInput): Promise<Record<strin
 }
 
 export async function createCheckoutSession(input: CheckoutInput): Promise<{ id: string; url: string } | null> {
-  const key = stripeSecretKey();
+  const key = isTestSlug(input.productSlug) ? stripeTestKey() : stripeSecretKey();
   if (!key) return null;
   const meta: Record<string, string> = {};
   for (const [k, v] of Object.entries({
@@ -166,6 +183,53 @@ export async function expireCheckoutSession(id: string): Promise<void> {
     });
   } catch {
     // Sans conséquence : la session expire seule, et le webhook vérifie la place.
+  }
+}
+
+/**
+ * Vérifie la liaison avec le compte Stripe réel, sans aucun paiement : ouvre
+ * une page de paiement et la referme aussitôt. La réponse prouve la clé ;
+ * le message « checkout.session.expired » reçu ensuite prouve le webhook.
+ */
+export async function checkStripeLink(siteUrl: string): Promise<{ ok: boolean; message: string }> {
+  const key = stripeSecretKey();
+  if (!key) return { ok: false, message: "STRIPE_SECRET_KEY manque dans Vercel." };
+  const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" };
+  try {
+    const res = await fetch(`${API()}/v1/checkout/sessions`, {
+      method: "POST",
+      headers,
+      body: new URLSearchParams({
+        mode: "payment",
+        success_url: siteUrl,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": "200",
+        "line_items[0][price_data][product_data][name]": "Vérification de la liaison (aucun paiement)",
+        "metadata[kind]": "verification",
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    const json = (await res.json()) as { id?: string; livemode?: boolean; error?: { message?: string } };
+    if (!res.ok || !json.id) {
+      // Stripe peut rappeler la fin de la clé dans son message : on la masque.
+      const why = (json.error?.message ?? `erreur ${res.status}`).replace(/\b(sk|rk)_\S+/g, "(clé masquée)");
+      return { ok: false, message: `Stripe a refusé : ${why}` };
+    }
+    const closed = await fetch(`${API()}/v1/checkout/sessions/${encodeURIComponent(json.id)}/expire`, {
+      method: "POST",
+      headers: { Authorization: headers.Authorization },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!closed.ok) return { ok: false, message: "La page de paiement s’ouvre, mais Stripe a refusé de la refermer." };
+    return {
+      ok: true,
+      message: json.livemode ? "La clé marche, sur le compte réel." : "La clé marche, mais c’est une clé de TEST : aucun client ne pourra payer.",
+    };
+  } catch {
+    return { ok: false, message: "Stripe n’a pas répondu. Réessayez dans un instant." };
   }
 }
 

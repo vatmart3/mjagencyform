@@ -14,7 +14,8 @@ import { upcoming } from "@/lib/community";
 import { cahierCover, type CahierCover } from "@/lib/covers";
 import { duration, euro, SLUG } from "@/lib/format";
 import { isOnSale } from "@/lib/sale";
-import { stripeReady } from "@/lib/stripe";
+import { isTestSlug } from "@/lib/essai";
+import { stripeReadyFor } from "@/lib/stripe";
 import { BuyForm } from "@/components/espace/BuyForm";
 import { NotifyForm } from "@/components/espace/NotifyForm";
 import { SalesPage } from "@/components/espace/SalesPage";
@@ -61,7 +62,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   const gate = (href: string) => (profile ? href : `/inscription?suite=${encodeURIComponent(href)}`);
   const canBuy =
     !!profile &&
-    !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && onSale && stripeReady();
+    !hasAccess && !f.is_free && f.price_online_cents != null && f.price_online_cents > 0 && onSale && stripeReadyFor(f.slug);
 
   const cover = cahierCover(f.slug);
   const notices = (
@@ -191,7 +192,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
   );
 
   // Les 13 formations « Bientôt » : titre et « Prévenez-moi », ni prix ni programme.
-  if (!hasAccess && !f.en_avant && !isAdmin) {
+  if (!hasAccess && !f.en_avant && !isAdmin && !isTestSlug(f.slug)) {
     return (
       <div className="mx-auto grid max-w-[560px] gap-5">
         <Link href="/classe" className={BACK}>
@@ -225,7 +226,7 @@ export default async function FormationPage({ params, searchParams }: PageProps<
         previewHref={data.previewLesson ? gate(`${here}/${data.previewLesson.id}`) : null}
         signedIn={!!profile}
         email={profile?.email ?? ""}
-        onSale={onSale && stripeReady()}
+        onSale={onSale && stripeReadyFor(f.slug)}
         canBuy={canBuy}
         pack={pack}
         workshops={workshops}
