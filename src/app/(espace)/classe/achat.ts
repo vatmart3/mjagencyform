@@ -23,6 +23,9 @@ const ONLINE_CONSENT =
   "Vous avez accepté les conditions générales de vente et demandé l'accès immédiat : vous renoncez ainsi à votre droit de rétractation. Garantie : remboursé sur simple demande sous 14 jours.";
 const WORKSHOP_CONSENT = "Vous avez accepté les conditions générales de vente. Votre place est gardée 30 minutes pendant le paiement.";
 
+/** Formations où un code promo peut être saisi au moment de payer. */
+const PROMO_SLUGS = new Set(["repondre-avis-google"]);
+
 const back = (slug: string, query = "") => `/classe/${slug}${query ? `?${query}` : ""}#acces`;
 
 /** Une formation, en ligne. */
@@ -73,6 +76,7 @@ export async function startCheckout(slug: string, fd?: FormData) {
     consentAt,
     consentText: ONLINE_CONSENT,
     metadata: { kind: "formation", formation_id: f.id },
+    promotionCodes: PROMO_SLUGS.has(slug),
   });
   if (!session) redirect(back(slug, "achat=erreur"));
   await admin.from("purchases").update({ stripe_checkout_session_id: session.id }).eq("id", purchase.id);

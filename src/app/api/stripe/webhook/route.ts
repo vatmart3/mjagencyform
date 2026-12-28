@@ -48,13 +48,18 @@ const must = <T,>(r: { data: T; error: { message: string } | null }, what: strin
 /** Paiement reçu : ouvre l'accès (formation, pack) ou confirme la place (atelier). */
 async function paid(admin: SupabaseClient, session: CheckoutSession) {
   const purchaseId = session.metadata?.purchase_id;
-  if (session.payment_status !== "paid" || !purchaseId) return;
+  // Commande à 0 € (code promo de 100 % créé dans Stripe) : rien à encaisser,
+  // mais la commande est bien terminée et l'accès doit s'ouvrir.
+  const free = session.payment_status === "no_payment_required" && session.amount_total === 0;
+  if ((session.payment_status !== "paid" && !free) || !purchaseId) return;
   const purchase = must(
     await admin
       .from("purchases")
       .update({
         status: "payee",
         paid_at: new Date().toISOString(),
+        // Le montant réellement payé, si un code promo l'a baissé.
+        ...(session.amount_total != null ? { amount_cents: session.amount_total } : {}),
         stripe_checkout_session_id: session.id,
         stripe_payment_intent_id: session.payment_intent,
       })

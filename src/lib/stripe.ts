@@ -44,6 +44,8 @@ export type CheckoutInput = {
   metadata: Record<string, string>;
   /** Durée de vie de la session (30 min minimum chez Stripe). Par défaut : 24 h. */
   expiresInMinutes?: number;
+  /** Affiche « Ajouter un code promo » sur la page de paiement. */
+  promotionCodes?: boolean;
 };
 
 const stripeGet = async <T,>(key: string, path: string): Promise<T | null> => {
@@ -131,6 +133,7 @@ export async function createCheckoutSession(input: CheckoutInput): Promise<{ id:
     "adaptive_pricing[enabled]": "false",
     ...meta,
     "custom_text[submit][message]": input.consentText,
+    ...(input.promotionCodes ? { allow_promotion_codes: "true" } : {}),
     ...(input.expiresInMinutes
       ? { expires_at: String(Math.floor(Date.now() / 1000) + Math.max(30, input.expiresInMinutes) * 60) }
       : {}),
