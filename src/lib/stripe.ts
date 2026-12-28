@@ -169,6 +169,53 @@ export async function expireCheckoutSession(id: string): Promise<void> {
   }
 }
 
+/**
+ * Vérifie la liaison avec le compte Stripe réel, sans aucun paiement : ouvre
+ * une page de paiement et la referme aussitôt. La réponse prouve la clé ;
+ * le message « checkout.session.expired » reçu ensuite prouve le webhook.
+ */
+export async function checkStripeLink(siteUrl: string): Promise<{ ok: boolean; message: string }> {
+  const key = stripeSecretKey();
+  if (!key) return { ok: false, message: "STRIPE_SECRET_KEY manque dans Vercel." };
+  const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" };
+  try {
+    const res = await fetch(`${API()}/v1/checkout/sessions`, {
+      method: "POST",
+      headers,
+      body: new URLSearchParams({
+        mode: "payment",
+        success_url: siteUrl,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": "200",
+        "line_items[0][price_data][product_data][name]": "Vérification de la liaison (aucun paiement)",
+        "metadata[kind]": "verification",
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    const json = (await res.json()) as { id?: string; livemode?: boolean; error?: { message?: string } };
+    if (!res.ok || !json.id) {
+      // Stripe peut rappeler la fin de la clé dans son message : on la masque.
+      const why = (json.error?.message ?? `erreur ${res.status}`).replace(/\b(sk|rk)_\S+/g, "(clé masquée)");
+      return { ok: false, message: `Stripe a refusé : ${why}` };
+    }
+    const closed = await fetch(`${API()}/v1/checkout/sessions/${encodeURIComponent(json.id)}/expire`, {
+      method: "POST",
+      headers: { Authorization: headers.Authorization },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!closed.ok) return { ok: false, message: "La page de paiement s’ouvre, mais Stripe a refusé de la refermer." };
+    return {
+      ok: true,
+      message: json.livemode ? "La clé marche, sur le compte réel." : "La clé marche, mais c’est une clé de TEST : aucun client ne pourra payer.",
+    };
+  } catch {
+    return { ok: false, message: "Stripe n’a pas répondu. Réessayez dans un instant." };
+  }
+}
+
 /** Vérifie l'en-tête Stripe-Signature (HMAC-SHA256, tolérance 5 minutes). */
 export function verifyStripeSignature(payload: string, header: string | null, secret: string, toleranceSec = 300) {
   if (!header) return false;
